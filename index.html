@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeCode TUI — AI coding agent in your terminal</title>
+<meta name="description" content="FreeCode TUI: FreeChat's coding sibling — a terminal AI coding agent with workspace read/search/edit/write tools, git awareness, plan mode, YOLO, plus every FreeChat gateway, direct-only providers, themes and MCP. Runtime model discovery, streaming, tools, MCP.">
+<meta name="author" content="Mark44928">
+<meta name="theme-color" content="#fcfaf4">
+<link rel="canonical" href="https://mark44928.github.io/FreeCodeTUI/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mark44928">
+<meta property="og:title" content="FreeCode TUI — AI coding agent in your terminal">
+<meta property="og:description" content="FreeChat's coding sibling: workspace read/search/edit/write tools, git awareness, plan mode and YOLO — plus every FreeChat gateway, direct-only providers, themes and MCP.">
+<meta property="og:url" content="https://mark44928.github.io/FreeCodeTUI/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="FreeCode TUI — AI coding agent in your terminal">
+<meta name="twitter:description" content="FreeChat's coding sibling: workspace read/search/edit/write tools, git awareness, plan mode and YOLO — plus every FreeChat gateway, direct-only providers, themes and MCP.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FreeCodeTUI", "url": "https://mark44928.github.io/FreeCodeTUI/", "description": "FreeChat's coding sibling: a terminal AI coding agent with workspace read/search/edit/write tools, git awareness, plan mode and YOLO, plus every FreeChat gateway, direct-only providers, themes and MCP.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/FreeCodeTUI/blob/main/LICENSE", "programmingLanguage": "JavaScript", "applicationCategory": "DeveloperApplication", "operatingSystem": "Android, Linux"}</script>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf9;--fg:#26221a;--muted:#6b6558;--accent:#9a3b1f;--line:#e4ddcd}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:780px;margin:2rem auto;background:var(--card);color:var(--fg);line-height:1.7;padding:2.5rem 2.75rem;border-radius:10px;box-shadow:0 1px 3px rgba(38,34,26,.08);border-top:3px solid var(--accent)}
+h1{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:2.1rem;margin:0 0 .4rem}
+h2{font-family:Georgia,"Times New Roman",serif;font-size:1.2rem;margin:2rem 0 .8rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+p,li{color:var(--muted)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+pre{background:#26221a;color:#f1ead9;border-radius:8px;padding:1.1rem 1.25rem;overflow-x:auto;font-size:.85rem;line-height:1.55}
+code{background:#f1ead9;padding:.1em .35em;border-radius:4px;font-size:.9em;color:#26221a}
+footer{color:var(--muted);font-size:.85rem;margin-top:3rem}
+ul{padding-left:1.25rem}
+@media(max-width:600px){body{margin:0;border-radius:0;padding:1.5rem}}
+</style>
+</head>
+<body>
+<h1>FreeCode TUI</h1>
+<p><strong>FreeChat's coding sibling — an AI coding agent in your terminal.</strong> The same TUI framework as <a href="https://github.com/Mark44928/FreeChatTUI">FreeChat TUI</a> (every gateway, direct-only providers, themes, MCP), plus a workspace-aware coding harness: read, search, edit, write, run commands and inspect git — with confirmation dialogs, plan mode, and YOLO. Node 24 + <a href="https://github.com/earendil-works/pi-tui">pi-tui</a>, no build step.</p>
+<p><a href="https://github.com/Mark44928/FreeCodeTUI">Source</a> · <a href="https://github.com/Mark44928/FreeCodeTUI/blob/main/README.md">README</a></p>
+
+<h2>Quick start</h2>
+<pre>npm install
+node bin/freecode-tui            # or: make start
+freecode-tui --list-gateways     # every gateway + whether it needs a key
+freecode-tui --list-models       # live catalogs, free models first
+make check                       # lint + the test suite + install check</pre>
+<p>Run it inside a repo and that directory becomes the workspace (<code>FREECODE_TUI_ROOT</code> or <code>/cd</code> also work).</p>
+
+<h2>Real output</h2>
+<pre>$ freecode-tui
+ ___             ___         _    _____ _   _ ___
+| __| _ ___ ___ / __|___  __| |__|_   _| | | |_ _|
+| _| '_/ -_) -_) (__/ _ \/ _` / -_)| | | |_| || |
+|_||_| \___\___|\___\___/\__,_\___||_|  \___/|___|
+ FreeCode TUI · main* · ● kilo/nvidia/nemotron-3.5-super-vl:free · 1M
+ FreeCode · kilo/nvidia/nemotron-3.5-super-vl:free · 1:02 PM
+ Run: cat Makefile…
+──────────────────────────────────────────────────────────────
+░░░░░░░░░░░░ ~306 / 1M · Ctrl+P commands · Ctrl+K models · /help</pre>
+
+<h2>How it works</h2>
+<p>Discovers models at runtime from each gateway's own <code>/models</code> plus the models.dev index — never a hardcoded list — and shows free models first. The coding harness seeds every prompt with the workspace root, git branch and dirty state, and your <code>AGENTS.md</code>. Each tool call appears as a transcript card with status and timing, and <code>todo_write</code> keeps a live plan checklist. Read-only commands such as <code>ls</code>, <code>cat</code> and <code>git status</code> auto-run; mutating tools (<code>edit_file</code>, <code>write_file</code>, <code>run_command</code>) ask first with a diff or command preview. <code>plan</code> mode is read-only, <code>autoedit</code> approves file writes, and <code>yolo</code> approves everything (red badge in the header). <code>/init</code> writes a real <code>AGENTS.md</code>, <code>/test</code> detects and runs the suite, <code>/review</code> reviews the diff, <code>/doctor</code> checks the setup, and <code>/rewind</code> restores the last agent file edit. <code>/term</code> or <code>!cmd</code> opens a real tmux-backed PTY terminal in the workspace. Keys stay on your machine (<code>~/.config/freecode-tui</code>), and a terminal talks to providers directly, so no key ever transits a public CORS relay.</p>
+
+<h2>More from Mark44928</h2>
+<ul>
+<li><a href="https://github.com/Mark44928/FreeChat">FreeChat</a> — the no-login web app</li>
+<li><a href="https://github.com/Mark44928/FreeChatTUI">FreeChat TUI</a> — the terminal chat client this is based on</li>
+<li><a href="https://github.com/Mark44928/OhMyTux">OhMyTux</a> — pipe anything to Tux, get roasted</li>
+<li><a href="https://github.com/Mark44928">GitHub profile</a> · <a href="https://mark44928.github.io/Mark44928/">project hub</a></li>
+</ul>
+<footer>MIT · Termux + Linux · by <a href="https://github.com/Mark44928">Mark44928</a></footer>
+</body>
+</html>

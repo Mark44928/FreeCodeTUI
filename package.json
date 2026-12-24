@@ -1,0 +1,26 @@
+{
+  "name": "freecode-tui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FreeCode TUI — FreeChat's coding sibling: a terminal AI coding agent with free gateways and direct providers.",
+  "bin": {
+    "freecode-tui": "bin/freecode-tui"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@earendil-works/pi-tui": "^1.11.0",
+    "highlight.js": "^11.13.0"
+  },
+  "scripts": {
+    "start": "node bin/freecode-tui",
+    "test": "node tests/test_core.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mark44928/FreeCodeTUI.git"
+  }
+}

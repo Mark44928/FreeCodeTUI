@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to FreeCode TUI are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/), and this project adheres to
+[Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-24
+
+First release — FreeChat's coding sibling.
+
+### Added
+
+- Workspace-aware coding agent built on the FreeChat TUI framework: every
+  gateway, direct providers, themes, chats, MCP and settings, plus a coding
+  harness.
+- Local coding tools, confined to the workspace root: `list_files`,
+  `search_code`, `read_file`, `edit_file` (exact, uniqueness-checked),
+  `write_file`, `git_status`, `git_diff`, `todo_write`, plus `run_command`,
+  `web_search` and `fetch_url`.
+- Repo context in every system prompt: workspace root, top-level entries, git
+  branch/dirty state, working-tree changes, and `AGENTS.md` / `CLAUDE.md` /
+  `GEMINI.md` / `FREECODE.md`.
+- Permission modes with diff previews: plan mode (read-only), auto-approve
+  edits, YOLO (all auto-approved, header badge). Safe read-only commands
+  auto-run by default through a conservative allowlist; everything else asks
+  first. `/safe on|off` and a settings row control it.
+- Coding-first tool set: read/list/search/edit/write/git/`todo_write`, `run_command`,
+  `web_search`, `fetch_url`. General FreeChat chat tools are exported separately
+  (`GENERAL_TOOLS`) and are not given to the coding agent.
+- Visible agent activity: each tool call is a transcript card with status,
+  duration and a one-line result; `todo_write` renders a live plan checklist
+  above the answer.
+- Coding-first UX: welcome screen shows workspace/git/test/rules, status bar
+  shows mode chips plus live activity and elapsed time, palette is reordered
+  around coding actions, and user-facing language says sessions instead of chats.
+- Workspace commands: `/pwd`, `/cd`, `/status`, `/diff`, `/plan`,
+  `/autoedit`, `/yolo`; git branch + dirty marker in the header.
+- Context/memory: `@path` attaches workspace files, `/remember` appends
+  `.freecode/memory.md`, `/memory` shows/clears it, `/compact` summarizes older
+  turns and can run automatically when context fills, and `/commit [message]`
+  commits already-staged changes after confirmation.
+- Ship/recover commands: `/init`, `/test`, `/review`, `/security-review`,
+  `/doctor`, `/stats`, `/context`, `/rewind`, `/changes`.
+- Real PTY terminal panel: `/term [command]` or `!command` opens a tmux-backed
+  pseudo-terminal in the workspace, with keyboard forwarding, live screen
+  capture, `Ctrl+Q` detach/reattach, and `/term kill`. No native node-pty build.
+- Self-contained `install.sh` (copies the app to `$PREFIX/lib/freecode-tui`;
+  deleting the checkout afterwards is safe) and an install smoke test.
+- 241 checks + install test in `make check`.
+
+### Carried over from FreeChat TUI 0.1.0
+
+- Free-model-first runtime model discovery (no hardcoded model ids), free
+  model auto-picked on first launch, keyless gateways work out of the box.
+- Direct provider connections (no CORS relays), NVIDIA NIM / SambaNova /
+  custom OpenAI-compatible endpoint.
+- Streaming with reasoning display, failover, per-chat and global custom
+  instructions, personas, generation parameters, attachments, chat export/import.
+- 31 themes with live-preview picker, Powerline segment bars (styles + right
+  caps), ASCII banner, Nerd Font icons, sidebar, command palette, search.
+- GitHub MCP (PAT, read-only default) and Wolfram MCP (keyless), Exa/Tavily
+  search ladder. Weather/air-quality/currency/time tools exist in core as
+  `GENERAL_TOOLS` but stay out of the coding tool list.
