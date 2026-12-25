@@ -354,7 +354,9 @@ export async function searchCodeTool(args = {}) {
     if (text.includes("\u0000")) continue;
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      if (matcher(lines[i])) {
+      // Bound the matched slice so a pathological model-supplied regex cannot
+      // block the event loop; display only shows the first 300 chars anyway.
+      if (matcher(lines[i].slice(0, 2000))) {
         matches.push({ path: f.rel, line: i + 1, text: lines[i].slice(0, 300) });
         if (matches.length >= maxResults) {
           truncated = true;
@@ -420,9 +422,15 @@ export async function writeFileTool(args = {}) {
     const st = fs.statSync(r.path);
     if (st.isDirectory()) return { error: `Path is a directory: ${r.rel}` };
     exists = true;
-    oldText = fs.readFileSync(r.path, "utf8");
-  } catch {
-    exists = false;
+  } catch (err) {
+    if (err.code !== "ENOENT") return { error: `Could not stat ${r.rel}: ${err.message}` };
+  }
+  if (exists) {
+    try {
+      oldText = fs.readFileSync(r.path, "utf8");
+    } catch (err) {
+      return { error: `Could not read ${r.rel}: ${err.message}` };
+    }
   }
   const approved = await requestApproval({ kind: "write", path: r.rel, oldText, newText: content, exists });
   if (!approved) return { error: "Write cancelled by user." };

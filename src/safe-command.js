@@ -37,9 +37,10 @@ function tokens(command) {
 }
 
 function unsafeMeta(command) {
-  // Conservative: quotes do not exempt these characters. A command that needs
-  // any of them can still run after the normal confirmation.
-  return /[;&|<>`$(){}\n\r\\]/.test(String(command));
+  // Conservative: any quoting or control syntax falls back to the dialog.
+  // Bash concatenates quoted segments, so quotes can hide sensitive paths or
+  // git write options from the token checks below.
+  return /[;&|<>`$(){}\n\r\\"']/.test(String(command));
 }
 
 function sensitivePath(token) {

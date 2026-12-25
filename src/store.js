@@ -141,7 +141,7 @@ export function loadConfig() {
   const cfg = structuredClone(DEFAULT_CONFIG);
   if (saved && typeof saved === "object") {
     if (saved.keys && typeof saved.keys === "object") {
-      for (const [k, v] of Object.entries(saved.keys)) if (typeof v === "string") cfg.keys[k] = v;
+      for (const [k, v] of Object.entries(saved.keys)) if (k !== "__proto__" && typeof v === "string") cfg.keys[k] = v;
     }
     if (saved.custom && typeof saved.custom === "object") {
       cfg.custom.base = String(saved.custom.base || "");
@@ -155,7 +155,7 @@ export function loadConfig() {
     }
     if (saved.settings && typeof saved.settings === "object") {
       for (const [k, v] of Object.entries(saved.settings)) {
-        if (k in cfg.settings && typeof v === typeof cfg.settings[k]) cfg.settings[k] = v;
+        if (Object.hasOwn(cfg.settings, k) && typeof v === typeof cfg.settings[k]) cfg.settings[k] = v;
       }
       // generation is an object, so the generic loop copies it raw; re-coerce.
       cfg.settings.generation = normalizeGeneration(cfg.settings.generation);
@@ -168,7 +168,12 @@ export function loadConfig() {
 }
 
 export function saveConfig(cfg) {
-  writeJson(configFile(), cfg, 0o600);
+  try {
+    writeJson(configFile(), cfg, 0o600);
+  } catch {
+    // A failed config write must not crash a settings toggle; the in-memory
+    // cfg stays usable and the next successful save will persist it.
+  }
 }
 
 // Keys actually used for requests: config values win, env vars fill gaps.

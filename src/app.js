@@ -15,6 +15,7 @@ import {
   ScrollView,
   Container,
   Editor,
+  Text,
   SettingsList,
   matchesKey,
   CombinedAutocompleteProvider,
@@ -305,6 +306,14 @@ export class App {
     this.workTimer = null;
     this.terminalSession = null;
     this.terminalTimer = null;
+    // A crash or terminal close must not leave the tmux session running.
+    process.on("exit", () => {
+      try {
+        if (this.terminalSession) this.terminalSession.kill();
+      } catch {
+        /* ignore */
+      }
+    });
     // Match web FreeChat: open on a blank composer, never restore the last
     // chat. Reuse an empty chat that survived a previous session; otherwise a
     // fresh one is created just below.
@@ -439,6 +448,25 @@ export class App {
     this.chats.unshift(c);
     this.activeId = c.id;
     return c;
+  }
+
+  // quit() exits before send()'s completion paths run, so persisted chats must
+  // not keep a half-finished stream bubble.
+  interruptStreamingMessages() {
+    for (const c of this.chats) {
+      for (const m of c.messages || []) {
+        if (!m || !m.streaming) continue;
+        delete m.streaming;
+        m.interrupted = true;
+        for (const call of m.toolCalls || []) {
+          if (call && call.status === "running") {
+            call.status = "error";
+            call.ms = Math.max(0, Date.now() - (call.started || Date.now()));
+            if (!call.summary) call.summary = "Interrupted by quit.";
+          }
+        }
+      }
+    }
   }
 
   saveChats() {
@@ -798,17 +826,21 @@ export class App {
     return new Promise((resolve) => {
       let settled = false;
       let timer = 0;
+      let handle = null;
       const finish = (ok) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        this.closeOverlay();
+        if (this._approvalFinish === finish) this._approvalFinish = null;
+        // Only close this dialog if it is still the top overlay; a later
+        // overlay opened in the meantime must not be stomped.
+        if (this.overlayHandle === handle) this.closeOverlay();
         resolve(ok);
       };
       timer = setTimeout(() => finish(false), 30000);
       const title =
         request.kind === "command" ? "Run command?" : request.kind === "edit" ? "Apply edit?" : "Write file?";
-      this.showOverlay(
+      handle = this.showOverlay(
         new ConfirmDialog({
           title,
           body: approvalPreview(request),
@@ -816,6 +848,7 @@ export class App {
           onNo: () => finish(false),
         })
       );
+      this._approvalFinish = finish;
     });
   }
 
@@ -927,7 +960,11 @@ export class App {
         label: `${T.iconGap("cube", T.accent)}Model`,
         currentValue: this.model ? `${this.gateway}/${this.model}` : "(none)",
         description: "Pick the model used for replies.",
-        submenu: (cur, done) => this.modelPickerComponent((gate, id) => done(`${gate}/${id}`)),
+        submenu: (cur, done) =>
+          this.modelPickerComponent((gate, id) => done(`${gate}/${id}`), {
+            embedded: true,
+            onCancel: () => done(),
+          }),
       },
       {
         id: "theme",
@@ -1405,7 +1442,7 @@ export class App {
 
   // ── pickers ─────────────────────────────────────────────────────────────
 
-  modelPickerComponent(onPicked) {
+  modelPickerComponent(onPicked, { embedded = false, onCancel = null } = {}) {
     const rows = this.pickerModels();
     if (!rows.length) {
       return new Text("Models are still loading — try again in a moment, or /refresh.", 1, 1);
@@ -1455,11 +1492,14 @@ export class App {
       layout: { minPrimaryColumnWidth: 30, maxPrimaryColumnWidth: 60 },
       onSelect: (item) => {
         const [gate, id] = String(item.value).split("\u0000");
-        this.closeOverlay();
+        if (!embedded) this.closeOverlay();
         this.selectModel(gate, id);
         onPicked?.(gate, id);
       },
-      onCancel: () => this.closeOverlay(),
+      onCancel: () => {
+        if (!embedded) this.closeOverlay();
+        onCancel?.();
+      },
     });
   }
 
@@ -1677,7 +1717,10 @@ export class App {
       // With an overlay open (settings, pickers, dialogs), Ctrl+C closes it
       // instead of aborting the running model or quitting the app.
       if (this.tui.hasOverlay()) {
-        this.closeOverlay();
+        // A pending tool approval must settle immediately instead of waiting
+        // for its 30s timeout and then closing whatever overlay is open now.
+        if (typeof this._approvalFinish === "function") this._approvalFinish(false);
+        else this.closeOverlay();
         return { consume: true };
       }
       if (this.streaming) {
@@ -1752,6 +1795,9 @@ export class App {
       }
       this.terminalSession = null;
     }
+    // Never persist a half-finished stream: the completion paths never run
+    // because quit() exits the process.
+    this.interruptStreamingMessages();
     try {
       this.saveChats();
     } catch {
@@ -1893,6 +1939,10 @@ export class App {
   }
 
   deleteChat(chat) {
+    if (this.streaming) {
+      this.notify("Still streaming — stop the reply first.", "warn");
+      return;
+    }
     const idx = this.chats.indexOf(chat);
     if (idx < 0) return;
     this.chats.splice(idx, 1);
@@ -1932,6 +1982,10 @@ export class App {
   }
 
   clearAllChats() {
+    if (this.streaming) {
+      this.notify("Still streaming — stop the reply first.", "warn");
+      return;
+    }
     const kept = this.chats.filter((c) => c.secret);
     this.chats = kept;
     // Drafts of the deleted chats go with them; secret chats keep theirs.
@@ -1972,8 +2026,10 @@ export class App {
     const { chat, index, messages } = this.lastDeleted;
     this.lastDeleted = null;
     if (this.chats.includes(chat)) {
-      const before = (chat.messages || []).slice(0, index);
-      chat.messages = before.concat(messages);
+      // Insert at the recorded position instead of truncating: messages added
+      // after the delete must survive an undo.
+      chat.messages = chat.messages || [];
+      chat.messages.splice(Math.min(index, chat.messages.length), 0, ...messages);
       this.saveChats();
       if (chat.id === this.activeId) this.rebuildTranscript();
       this.refreshAll();
@@ -2841,8 +2897,15 @@ export class App {
       if (!silent) this.notify("Compact returned an empty summary.", "warn", 4000);
       return;
     }
+    // Recompute after the await: a /compact can overlap a later send, and the
+    // pre-await split would drop messages that arrived while summarizing.
+    const fresh = splitForCompaction(chat.messages, 6);
+    if (!fresh.older.length) {
+      if (!silent) this.notify("Nothing to compact yet.", "info", 3000);
+      return;
+    }
     chat.summary = (chat.summary ? chat.summary + "\n\n---\n" : "") + text;
-    chat.messages = recent;
+    chat.messages = fresh.recent;
     chat.updated = Date.now();
     this.saveChats();
     this.rebuildTranscript();
@@ -3248,6 +3311,21 @@ export class App {
     if (this.streaming) return;
     const chat = this.currentChat(false);
     if (!chat) return;
+    // An aborted reply can leave the user turn as the last message; resend it
+    // instead of treating the previous assistant turn as the regeneration target.
+    const last = chat.messages[chat.messages.length - 1];
+    if (last && last.role === "user") {
+      if (!String(last.content || "").trim() && !(last.attachments || []).length) {
+        this.notify("Nothing to regenerate from.", "info", 1500);
+        return;
+      }
+      if (!this.checkSendReady(last.attachments || [])) return;
+      chat.messages.pop();
+      this.saveChats();
+      this.rebuildTranscript();
+      this.send(last.content, last.attachments || []);
+      return;
+    }
     const idx = chat.messages.map((m) => m.role).lastIndexOf("assistant");
     if (idx < 0) {
       this.notify("Nothing to regenerate yet.", "info", 1500);

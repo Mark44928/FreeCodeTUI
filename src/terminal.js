@@ -96,11 +96,14 @@ export class TerminalSession {
   }
 
   write(text) {
-    if (!text) return true;
-    const s = String(text);
-    if (s.length > 8000) return false;
-    const res = tmux(["send-keys", "-t", this.name, "-l", "--", s]);
-    return !res.error && res.status === 0;
+    const s = String(text || "").replace(/\x00/g, "");
+    if (!s) return true;
+    // tmux send-keys takes one argument; chunk large pastes instead of dropping them.
+    for (let i = 0; i < s.length; i += 8000) {
+      const res = tmux(["send-keys", "-t", this.name, "-l", "--", s.slice(i, i + 8000)]);
+      if (res.error || res.status !== 0) return false;
+    }
+    return true;
   }
 
   key(name) {

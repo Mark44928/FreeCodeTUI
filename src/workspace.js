@@ -36,7 +36,39 @@ export function clearWorkspaceOverride() {
 }
 
 // Resolve a path inside the workspace. Absolute paths are allowed only if
-// they stay inside the root; relative paths resolve from the root.
+// they stay inside the root; relative paths resolve from the root. Symlinks are
+// followed and must not escape the real root, including dangling links.
+function realpathInside(root, full) {
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    return null;
+  }
+  const missing = [];
+  let current = full;
+  for (let hops = 0; hops < 64; hops++) {
+    const st = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!st) {
+      const parent = path.dirname(current);
+      if (parent === current) return null;
+      missing.unshift(path.basename(current));
+      current = parent;
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      const target = fs.readlinkSync(current);
+      current = path.isAbsolute(target) ? target : path.resolve(path.dirname(current), target);
+      continue;
+    }
+    const real = fs.realpathSync(current);
+    const rel = path.relative(realRoot, real);
+    if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
+    return missing.length ? path.join(real, ...missing) : real;
+  }
+  return null;
+}
+
 export function resolveInWorkspace(input, fallback = ".") {
   const root = workspaceRoot();
   let raw = String(input || "").trim();
@@ -45,10 +77,17 @@ export function resolveInWorkspace(input, fallback = ".") {
   else if (raw.startsWith("~/")) raw = path.join(process.env.HOME || "", raw.slice(2));
   const full = path.resolve(root, raw);
   const rel = path.relative(root, full);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
     return { error: `Path is outside the workspace: ${raw}` };
   }
-  return { path: full, rel: rel || "." };
+  const resolved = realpathInside(root, full);
+  if (!resolved) return { error: `Path is outside the workspace: ${raw}` };
+  const realRoot = fs.realpathSync(root);
+  const resolvedRel = path.relative(realRoot, resolved);
+  if (resolvedRel === ".." || resolvedRel.startsWith(".." + path.sep) || path.isAbsolute(resolvedRel)) {
+    return { error: `Path is outside the workspace: ${raw}` };
+  }
+  return { path: resolved, rel: resolvedRel || "." };
 }
 
 export function skipDir(name) {
@@ -79,7 +118,8 @@ export function gitSummary() {
   const head = lines.find((l) => l.startsWith("## ")) || "## ";
   const info = head.slice(3);
   const branchPart = info.split("...")[0].replace(/\s+\[.*$/, "").trim();
-  const branch = branchPart && branchPart !== "No commits yet on" ? branchPart : "HEAD";
+  const unborn = /^No commits yet on (.+)$/.exec(branchPart);
+  const branch = unborn ? unborn[1] : branchPart || "HEAD";
   const upstreamPart = info.includes("...") ? info.split("...")[1] || "" : "";
   const up = upstreamPart.match(/\[([^\]]+)\]/);
   const ahead = up && /ahead (\d+)/.exec(up[1]) ? Number(/ahead (\d+)/.exec(up[1])[1]) : 0;
@@ -183,9 +223,13 @@ export function appendMemory(text) {
   const value = String(text || "").trim();
   if (!value) return { error: "Nothing to remember." };
   const dir = path.dirname(memoryPath());
-  fs.mkdirSync(dir, { recursive: true });
   const entry = `## ${new Date().toISOString()}\n${value}\n\n`;
-  fs.appendFileSync(memoryPath(), entry, "utf8");
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(memoryPath(), entry, "utf8");
+  } catch (err) {
+    return { error: String(err && err.message ? err.message : err) };
+  }
   return { path: ".freecode/memory.md", bytes: Buffer.byteLength(entry) };
 }
 

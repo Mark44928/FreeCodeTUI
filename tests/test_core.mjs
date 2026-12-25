@@ -7,6 +7,17 @@ import path from "node:path";
 import process from "node:process";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "freecode-tui-test-"));
+let appTmp = null;
+const cleanupTmpDirs = () => {
+  for (const dir of [tmpRoot, appTmp]) {
+    try {
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      /* best-effort */
+    }
+  }
+};
+process.on("exit", cleanupTmpDirs);
 const workRoot = path.join(tmpRoot, "workspace");
 fs.mkdirSync(path.join(workRoot, "src"), { recursive: true });
 fs.writeFileSync(path.join(workRoot, "src", "math.js"), "export function add(a, b) {\n  return a + b;\n}\n");
@@ -341,6 +352,11 @@ async function runChat(rounds, extra = {}) {
   check("fallback keeps the tool message on the wire", messages.some((m) => m.role === "tool" && /9:00 PM/.test(m.content)));
 }
 {
+  const { result, messages } = await runChat([toolRound("read_file", { path: "nope.js" }), textRound("recovered after the error")]);
+  check("failed tool result still returns to the model", result.text === "recovered after the error");
+  check("failed tool result is pushed on the wire", messages.some((m) => m.role === "tool" && /error/i.test(m.content)));
+}
+{
   let err = null;
   try {
     await runChat([emptyRound], {});
@@ -541,6 +557,20 @@ check(
   check("search_code finds matching file/line", search.matches.length === 1 && search.matches[0].path === "src/math.js" && search.matches[0].line === 2);
   const outside = await core.runTool("read_file", { path: "../outside.txt" });
   check("coding tools reject paths outside workspace", !!outside.error && /outside the workspace/.test(outside.error));
+  const secret = path.join(tmpRoot, "outside-secret.txt");
+  fs.writeFileSync(secret, "secret");
+  fs.symlinkSync(secret, path.join(workRoot, "escape.txt"));
+  const escaped = await core.runTool("read_file", { path: "escape.txt" });
+  check("coding tools reject symlink escapes", !!escaped.error && /outside the workspace/.test(escaped.error));
+  fs.symlinkSync(path.join(tmpRoot, "missing.txt"), path.join(workRoot, "dangle.txt"));
+  const dangling = await core.runTool("write_file", { path: "dangle.txt", content: "x" });
+  check("coding tools reject dangling symlink escapes", !!dangling.error && /outside the workspace/.test(dangling.error));
+  fs.symlinkSync("src/math.js", path.join(workRoot, "alias.js"));
+  const aliased = await core.runTool("read_file", { path: "alias.js" });
+  check("coding tools allow symlinks inside workspace", !aliased.error && aliased.content.includes("return a + b"));
+  fs.writeFileSync(path.join(workRoot, "..dotfile"), "dot\n");
+  const dotted = await core.runTool("read_file", { path: "..dotfile" });
+  check("coding tools allow in-workspace names starting with dots", !dotted.error && dotted.content.includes("dot"));
   let approvals = [];
   setApprovalHook(async (req) => {
     approvals.push(req.kind);
@@ -644,8 +674,9 @@ check(
   pane.handleInput("a");
   pane.handleInput("\r");
   pane.handleInput("\u0003");
+  pane.handleInput("\u001bOP");
   pane.handleInput("\u0011");
-  check("TerminalPane forwards keys and closes on Ctrl+Q", sent.includes("text:a") && sent.includes("key:enter") && sent.includes("key:C-c") && closed);
+  check("TerminalPane forwards keys and closes on Ctrl+Q", sent.includes("text:a") && sent.includes("key:enter") && sent.includes("key:C-c") && sent.includes("text:\u001bOP") && closed);
 }
 {
   check(
@@ -654,7 +685,7 @@ check(
   );
   check(
     "safe command classifier rejects mutations and shell syntax",
-    ["rm -rf src", "git branch -D main", "git diff --output=x", "ls; rm -rf src", "ls | sh", "cat .env", "curl https://example.com", "npm test"].every((c) => !isSafeCommand(c))
+    ["rm -rf src", "git branch -D main", "git diff --output=x", "ls; rm -rf src", "ls | sh", "cat .env", "curl https://example.com", "npm test", 'cat "".env', 'git log ""--output=pwn.txt'].every((c) => !isSafeCommand(c))
   );
 }
 check("unknown tool returns an error", (await core.runTool("nope", {})).error?.includes("Unknown tool"));
@@ -751,6 +782,10 @@ check(
   check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round" && again.settings.powerlineCap === "slant" && again.settings.yolo === true && again.settings.autoEdits === true && again.settings.plan === true && again.settings.safeCommands === false && again.settings.autoCompact === false);
   const mode = fs.statSync(path.join(store.configDir(), "config.json")).mode & 0o777;
   check("config file is 0600 (keys)", mode === 0o600, String(mode.toString(8)));
+  fs.writeFileSync(path.join(store.configDir(), "config.json"), '{"settings":{"__proto__":{"yolo":true}}}', { mode: 0o600 });
+  const protoCfg = store.loadConfig();
+  check("loadConfig ignores __proto__ pollution", Object.getPrototypeOf(protoCfg.settings) === Object.prototype && protoCfg.settings.yolo === false);
+  store.saveConfig(protoCfg);
 
   // Output cap: fresh configs default to auto (0); the legacy 2048 hard default
   // migrates to auto on load.
@@ -816,6 +851,8 @@ check(
   check("exportChatJson round-trips through parseChatImport", parsed.chats.length === 1 && parsed.chats[0].messages.length === 2 && parsed.chats[0].messages[1].sources.length === 1 && parsed.chats[0].custom === "");
   const bad = core.parseChatImport("{not json");
   check("parseChatImport rejects malformed JSON", !!bad.error && bad.chats.length === 0);
+  const over = core.parseChatImport(JSON.stringify({ messages: Array.from({ length: 501 }, (_, i) => ({ role: "user", content: String(i) })) }));
+  check("parseChatImport rejects oversized chats loudly", !!over.error && /too many messages/.test(over.error) && over.chats.length === 0);
   const sys = core.composeSystem(["x", "prefer metric"]);
   check("composeSystem keeps rules and appends prefs additively", sys.includes(core.SYSTEM_PROMPT) && sys.includes("do not override") && sys.includes("prefer metric"));
   check("contextState levels", core.contextState(96, 100).level === "full" && core.contextState(85, 100).level === "high" && core.contextState(10, 100).level === "ok");
@@ -847,7 +884,7 @@ function linesFit(lines, width) {
   const view = new MessageView(asst, { showReasoning: true });
   const lines = view.render(50);
   const text = lines.join("\n");
-  check("MessageView assistant renders markdown + reasoning + sources", text.includes("Title") && text.includes("Example") && linesFit(lines, 50));
+  check("MessageView assistant renders markdown + reasoning + sources", text.includes("Title") && text.includes("Let me think") && text.includes("Example") && linesFit(lines, 50));
   const hidden = new MessageView(asst, { showReasoning: false });
   check("showReasoning=false hides the trace", !hidden.render(50).join("\n").includes("Let me think"));
   const failed = new MessageView({ role: "assistant", content: "", failed: true, failMsg: "boom", failKind: "rate", ts: 1 });
@@ -936,7 +973,7 @@ function fakeTerminal(columns = 120, rows = 36) {
 }
 
 // Isolate config/data dirs + env keys for the app instance
-const appTmp = fs.mkdtempSync(path.join(os.tmpdir(), "freecode-tui-app-"));
+appTmp = fs.mkdtempSync(path.join(os.tmpdir(), "freecode-tui-app-"));
 process.env.FREECODE_TUI_CONFIG = path.join(appTmp, "config");
 process.env.FREECODE_TUI_DATA = path.join(appTmp, "data");
 process.env.FREECODE_TUI_CACHE = path.join(appTmp, "cache");
@@ -971,6 +1008,11 @@ for (const k of Object.keys(process.env)) {
   check("App: showPaid=true exposes paid rows", app.visibleModels().length === 3);
   app.cfg.settings.showPaid = false;
   app.applyModels();
+  const modelsBackup = app.models;
+  app.models = [];
+  const emptyPicker = app.modelPickerComponent();
+  app.models = modelsBackup;
+  check("App: empty model picker renders a loading note instead of crashing", typeof emptyPicker.render === "function" && emptyPicker.render(60).join("\n").includes("still loading"));
 
   // welcome banner: on by default, toggleable from settings
   app.rebuildTranscript();
@@ -1077,6 +1119,12 @@ for (const k of Object.keys(process.env)) {
   check("App: deleteLast removes the last turn", chat.messages.length === 0 && app.lastDeleted?.messages.length === 2);
   app.undoCommand();
   check("App: undo restores the deleted turn", chat.messages.length === 2 && chat.messages[0].content === "hi");
+  chat.messages.push({ role: "user", content: "hi2" }, { role: "assistant", content: "hello2" });
+  app.deleteLast();
+  chat.messages.push({ role: "user", content: "later" });
+  app.undoCommand();
+  check("App: undo keeps messages added after a delete", chat.messages.length === 5 && chat.messages[2].content === "hi2" && chat.messages[4].content === "later");
+  chat.messages.length = 2;
 
   // delete chat + undo
   const first = app.chats[0];
@@ -1084,6 +1132,22 @@ for (const k of Object.keys(process.env)) {
   check("App: deleteChat removes it and keeps an undo slot", !app.chats.includes(first) && app.deletedChat?.chat === first);
   app.undoCommand();
   check("App: undo restores the deleted chat", app.chats.includes(first) && app.activeId === first.id);
+
+  chat.messages.push({ role: "user", content: "first" }, { role: "assistant", content: "ans" }, { role: "user", content: "latest" });
+  let regenerated = null;
+  app.send = async (text) => {
+    regenerated = text;
+  };
+  app.regenerateLast();
+  delete app.send;
+  chat.messages.length = 2;
+  check("App: regenerate resends a trailing user message after an abort", regenerated === "latest");
+
+  const streamMsg = { role: "assistant", content: "", streaming: true, toolCalls: [{ name: "read_file", status: "running", started: Date.now() - 10 }] };
+  chat.messages.push(streamMsg);
+  app.interruptStreamingMessages();
+  check("App: quit sanitizes streaming messages before saving", !streamMsg.streaming && streamMsg.interrupted === true && streamMsg.toolCalls[0].status === "error");
+  chat.messages.length = 2;
 
   // secret chat is never saved
   app.newChat(true);
@@ -1380,8 +1444,7 @@ for (const k of Object.keys(process.env)) {
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 
-fs.rmSync(tmpRoot, { recursive: true, force: true });
-fs.rmSync(appTmp, { recursive: true, force: true });
+cleanupTmpDirs();
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

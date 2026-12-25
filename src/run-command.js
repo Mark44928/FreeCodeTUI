@@ -3,7 +3,7 @@
 // (tests/tools) still get the same timeout, cwd validation and output cap.
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { requestApproval } from "./approval.js";
 import { workspaceRoot } from "./workspace.js";
 
@@ -65,43 +65,81 @@ export async function runCommandTool(args = {}) {
   const shell = process.env.SHELL || "bash";
   const env = { ...process.env, TERM: "dumb" };
   return await new Promise((resolve) => {
-    execFile(
-      shell,
-      ["-lc", command],
-      {
-        cwd,
-        timeout,
-        maxBuffer: 4 * 1024 * 1024,
-        encoding: "utf8",
-        env,
-        killSignal: "SIGKILL",
-      },
-      (err, stdout, stderr) => {
-        const out = clip(stdout);
-        const errOut = clip(stderr);
-        if (err && err.killed) {
-          resolve({
-            error: `Command timed out after ${timeout}ms.`,
-            command,
-            cwd,
-            stdout: out.text,
-            stderr: errOut.text,
-          });
-          return;
+    // detached: the child leads its own process group, so a timeout can kill
+    // the whole group instead of leaving forked grandchildren running.
+    const child = spawn(shell, ["-lc", command], {
+      cwd,
+      env,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* already gone */
         }
-        if (err && err.code === "ENOENT") {
-          resolve({ error: `Shell not found: ${shell}` });
-          return;
-        }
-        if (err && err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
-          resolve({ error: "Command output exceeded 4 MB.", command, cwd, stdout: out.text, stderr: errOut.text });
-          return;
-        }
-        const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
-        const result = { command, cwd, exit_code: code, stdout: out.text, stderr: errOut.text };
-        if (out.truncated || errOut.truncated) result.truncated = true;
-        resolve(result);
       }
-    );
+      finish({
+        error: `Command timed out after ${timeout}ms.`,
+        command,
+        cwd,
+        stdout: clip(stdout).text,
+        stderr: clip(stderr).text,
+      });
+    }, timeout);
+    const MAX_BUFFER = 4 * 1024 * 1024;
+    const killGroup = () => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      }
+    };
+    child.stdout.on("data", (d) => {
+      stdout += d;
+      if (stdout.length > MAX_BUFFER) {
+        killGroup();
+        finish({ error: "Command output exceeded 4 MB.", command, cwd, stdout: clip(stdout).text, stderr: clip(stderr).text });
+      }
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d;
+      if (stderr.length > MAX_BUFFER) {
+        killGroup();
+        finish({ error: "Command output exceeded 4 MB.", command, cwd, stdout: clip(stdout).text, stderr: clip(stderr).text });
+      }
+    });
+    child.on("error", (err) => {
+      if (err && err.code === "ENOENT") finish({ error: `Shell not found: ${shell}` });
+      else finish({ error: String((err && err.message) || err) });
+    });
+    child.on("close", (code, signal) => {
+      const out = clip(stdout);
+      const errOut = clip(stderr);
+      if (signal) {
+        finish({ error: `Command killed by ${signal}.`, command, cwd, stdout: out.text, stderr: errOut.text });
+        return;
+      }
+      const result = { command, cwd, exit_code: typeof code === "number" ? code : 1, stdout: out.text, stderr: errOut.text };
+      if (out.truncated || errOut.truncated) result.truncated = true;
+      finish(result);
+    });
   });
 }

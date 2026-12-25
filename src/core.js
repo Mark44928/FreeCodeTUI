@@ -630,7 +630,7 @@ export const WEB_SEARCH_TOOL = {
       type: "object",
       properties: {
         query: { type: "string", description: "One precise search query (rewrite the user's question into keywords)." },
-        max_results: { type: "number", description: "How many results (default 5, max 8)." },
+        max_results: { type: "number", description: "How many results (default 5, max 8; a few extras may be included)." },
       },
       required: ["query"],
     },
@@ -930,8 +930,11 @@ export function parseChatImport(raw) {
   }
   for (const c of list) {
     if (!c || typeof c !== "object" || !Array.isArray(c.messages)) continue;
+    if (c.messages.length > IMPORT_MAX_MSGS) {
+      return { chats: [], error: `chat has too many messages (${c.messages.length} — the limit is ${IMPORT_MAX_MSGS})` };
+    }
     const messages = [];
-    for (const m of c.messages.slice(0, IMPORT_MAX_MSGS)) {
+    for (const m of c.messages) {
       if (!m || typeof m !== "object") continue;
       if (m.role !== "user" && m.role !== "assistant") continue;
       const content = String(m.content ?? "").slice(0, 100000);
@@ -1187,16 +1190,16 @@ export async function webSearchTool(query, maxResults = 5) {
   const n = Math.max(1, Math.min(8, Math.floor(maxResults) || 5));
   // Whole-web first (Exa keyless MCP), then Tavily keyless, then the
   // encyclopedic stack. First non-empty wins; errors fall through.
-  for (const source of [
-    () => exaSearch(query, n),
-    () => tavilySearch(query, n),
+  for (const [label, source] of [
+    ["exa", () => exaSearch(query, n)],
+    ["tavily", () => tavilySearch(query, n)],
   ]) {
     try {
       const hits = await source();
       if (hits && hits.length) {
         return {
           query,
-          source: source.name === "exaSearch" ? "exa" : "tavily",
+          source: label,
           results: hits.slice(0, n + 2).map((r, i) => ({ n: i + 1, ...r })),
         };
       }

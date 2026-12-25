@@ -577,6 +577,15 @@ export class TerminalPane {
         return;
       }
     }
+    // F1–F12 arrive as multi-byte ESC sequences; tmux has no reliable named
+    // key for them, so forward the raw bytes literally.
+    for (let i = 1; i <= 12; i++) {
+      if (matchesKey(data, `f${i}`)) {
+        this.session.write(data);
+        this.cachedAt = 0;
+        return;
+      }
+    }
     const tmuxKey = keyToTmux(data);
     if (tmuxKey) {
       this.session.key(tmuxKey);
