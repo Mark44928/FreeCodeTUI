@@ -167,8 +167,8 @@ const PALETTES = {
     ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#00504a",
   },
   cyberpunk: {
-    paper: "#0a0a0f", surface: "#14141f", line: "#1a1a2e", lineStrong: "#2a2a4e",
-    ink: "#00ffff", inkSoft: "#40c4ff", muted: "#6b5b95", accent: "#ff00ff",
+    paper: "#0d0d12", surface: "#16161f", line: "#1e1e2e", lineStrong: "#2a2a3e",
+    ink: "#e6e6f0", inkSoft: "#b8b8c8", muted: "#6b7280", accent: "#00f0ff",
     ok: "#00ff41", warn: "#ffaa00", err: "#ff0055", userCard: "#1a1a2e",
   },
   winter: {
@@ -225,7 +225,7 @@ const SYN = {
   "material": { com: "#79747e", kw: "#6750a4", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
   "material-you": { com: "#707777", kw: "#006a6a", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
   "material-you-dark": { com: "#8f9999", kw: "#4ddada", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
-  cyberpunk: { com: "#6b5b95", kw: "#ff00ff", str: "#00ff41", num: "#ffaa00", fn: "#00ffff" },
+  cyberpunk: { com: "#6b7280", kw: "#00f0ff", str: "#00ff41", num: "#ffaa00", fn: "#ff2bd6" },
   winter: { com: "#8aa0b8", kw: "#4a90e2", str: "#4ade80", num: "#fbbf24", fn: "#40c4ff" },
   fall: { com: "#8c6d4a", kw: "#c15a1e", str: "#65a30d", num: "#d97706", fn: "#d4b47f" },
   summer: { com: "#8c7a4a", kw: "#ffaa00", str: "#22c55e", num: "#f59e0b", fn: "#ffd25a" },
