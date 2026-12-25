@@ -1213,8 +1213,8 @@ for (const k of Object.keys(process.env)) {
 
 {
   check(
-    "themes: 31 palettes including the ported web themes",
-    THEME_NAMES.length === 31 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
+    "themes: 35 palettes including the ported web themes",
+    THEME_NAMES.length === 35 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
   );
   const segs = [{ text: "A", tone: "accent" }, { text: "B", tone: "surface" }];
   setIcons(false);

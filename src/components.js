@@ -331,15 +331,30 @@ export class MessageView {
     if (m.stopped) lines.push(T.warn("  " + T.iconGap("info", T.warn) + "stopped"));
     if (m.interrupted) lines.push(T.warn("  " + T.iconGap("info", T.warn) + "interrupted"));
     if (m.failed) {
-      lines.push(T.err("  " + T.iconGap("err", T.err) + "Error: ") + T.err(truncateToWidth(String(m.failMsg || "Request failed."), inner)));
+      const body = [];
+      body.push(T.err(T.iconGap("err", T.err) + "Error: ") + T.err(truncateToWidth(String(m.failMsg || "Request failed."), inner)));
       if (m.failKind === "context") {
-        lines.push(T.muted("  Context full — start a new chat or switch to a bigger-context model."));
+        body.push(T.muted("  Context full — start a new chat or switch to a bigger-context model."));
       }
-      lines.push(T.muted("  /retry regenerates · /del removes this turn"));
+      body.push(T.muted("  /retry regenerates · /del removes this turn"));
+      lines.push(...this.errorCard(body, width));
     }
 
     lines.push("");
     return this.finish(lines, width);
+  }
+
+  // Wrap a failed turn in its own err-colored bordered panel so an error can't
+  // be mistaken for a reply ("warp the errors": distinct, unmissable card).
+  errorCard(lines, width) {
+    const innerW = Math.max(8, width - 4);
+    const pad = (s) => s + " ".repeat(Math.max(0, innerW - visibleWidth(s)));
+    const top = T.err("┌" + "─".repeat(innerW) + "┐");
+    const bot = T.err("└" + "─".repeat(innerW) + "┘");
+    const out = [top];
+    for (const l of lines) out.push(T.err("│ " + pad(l) + " │"));
+    out.push(bot);
+    return out;
   }
 
   finish(lines, width) {

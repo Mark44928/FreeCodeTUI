@@ -166,6 +166,26 @@ const PALETTES = {
     ink: "#e0e3e2", inkSoft: "#bec8c8", muted: "#8f9999", accent: "#4ddada",
     ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#00504a",
   },
+  cyberpunk: {
+    paper: "#0a0a0f", surface: "#14141f", line: "#1a1a2e", lineStrong: "#2a2a4e",
+    ink: "#00ffff", inkSoft: "#40c4ff", muted: "#6b5b95", accent: "#ff00ff",
+    ok: "#00ff41", warn: "#ffaa00", err: "#ff0055", userCard: "#1a1a2e",
+  },
+  winter: {
+    paper: "#f0f8ff", surface: "#e6f3ff", line: "#b8d4ff", lineStrong: "#9cb8e6",
+    ink: "#1a3a5c", inkSoft: "#4a6fa5", muted: "#8aa0b8", accent: "#4a90e2",
+    ok: "#4ade80", warn: "#fbbf24", err: "#f87171", userCard: "#dbeafe",
+  },
+  fall: {
+    paper: "#fdf5e3", surface: "#f3e5c9", line: "#e2c99b", lineStrong: "#d4b47f",
+    ink: "#4a2c1a", inkSoft: "#6b4f36", muted: "#8c6d4a", accent: "#c15a1e",
+    ok: "#65a30d", warn: "#d97706", err: "#dc2626", userCard: "#f3e5c9",
+  },
+  summer: {
+    paper: "#fffdf0", surface: "#fff3cc", line: "#ffe08a", lineStrong: "#ffd25a",
+    ink: "#3a2e1a", inkSoft: "#5c4e2e", muted: "#8c7a4a", accent: "#ffaa00",
+    ok: "#22c55e", warn: "#f59e0b", err: "#ef4444", userCard: "#fff3cc",
+  },
 };
 
 export const THEME_NAMES = Object.keys(PALETTES);
@@ -205,6 +225,10 @@ const SYN = {
   "material": { com: "#79747e", kw: "#6750a4", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
   "material-you": { com: "#707777", kw: "#006a6a", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
   "material-you-dark": { com: "#8f9999", kw: "#4ddada", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  cyberpunk: { com: "#6b5b95", kw: "#ff00ff", str: "#00ff41", num: "#ffaa00", fn: "#00ffff" },
+  winter: { com: "#8aa0b8", kw: "#4a90e2", str: "#4ade80", num: "#fbbf24", fn: "#40c4ff" },
+  fall: { com: "#8c6d4a", kw: "#c15a1e", str: "#65a30d", num: "#d97706", fn: "#d4b47f" },
+  summer: { com: "#8c7a4a", kw: "#ffaa00", str: "#22c55e", num: "#f59e0b", fn: "#ffd25a" },
 };
 
 // Fenced-code-block surface, per theme — a tint set slightly apart from the
@@ -241,6 +265,10 @@ const CODEBG = {
   "material": "#f3edf7",
   "material-you": "#e9f1f0",
   "material-you-dark": "#222626",
+  cyberpunk: "#14141f",
+  winter: "#e6f3ff",
+  fall: "#f3e5c9",
+  summer: "#fff3cc",
 };
 
 export const T = {};
