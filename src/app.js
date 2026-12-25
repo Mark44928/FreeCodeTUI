@@ -532,7 +532,6 @@ export class App {
     ];
     const git = gitSummary();
     if (git) segments.push({ tone: "card", text: T.iconGap("branch") + git.branch + (git.dirty ? "*" : "") });
-    if (this.cfg.settings.plan) segments.push({ tone: "warn", text: "PLAN" });
     const modelBit = this.model
       ? `${this.gateway}/${this.model}`
       : this.models.length
@@ -543,7 +542,6 @@ export class App {
       text: (this.model ? "●" : "○") + " " + modelBit,
     });
     if (this.effort) segments.push({ tone: "card", text: T.iconGap("bolt") + this.effort });
-    if (this.cfg.settings.yolo) segments.push({ tone: "err", text: T.iconGap("warn") + "YOLO" });
     const meta = this.currentModelMeta();
     if (meta && meta.ctx) segments.push({ tone: "muted", text: T.iconGap("db") + fmtK(meta.ctx) });
     return T.powerlineBar(segments);

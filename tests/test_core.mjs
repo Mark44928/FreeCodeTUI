@@ -1003,13 +1003,15 @@ for (const k of Object.keys(process.env)) {
   app.onSettingChanged("powerlineStyle", "angled");
   check("App: Powerline cap resets to match", app.cfg.settings.powerlineCap === "match" && app.headerLine().includes("\ue0b0"));
 
-  // YOLO mode: auto-approve commands, clearly indicated in the header
-  check("App: YOLO mode defaults off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO"));
+  // YOLO mode: auto-approve commands, indicated once in the status mode chip
+  check("App: YOLO mode defaults off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO") && !app.statusLine().includes("YOLO"));
   app.onSettingChanged("yolo", "on");
   const yoloRun = await core.runTool("run_command", { command: "printf yolo" });
-  check("App: YOLO mode auto-approves run_command", app.cfg.settings.yolo === true && yoloRun.exit_code === 0 && yoloRun.stdout === "yolo" && app.headerLine().includes("YOLO"));
+  check("App: YOLO mode auto-approves run_command", app.cfg.settings.yolo === true && yoloRun.exit_code === 0 && yoloRun.stdout === "yolo" && app.statusLine().includes("YOLO"));
+  check("App: YOLO indicator is not duplicated in header", !app.headerLine().includes("YOLO"));
   app.onSettingChanged("yolo", "off");
-  check("App: YOLO mode can be turned off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO"));
+  app.setStatus("", "info", 0);
+  check("App: YOLO mode can be turned off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO") && !app.statusLine().includes("YOLO"));
 
   // safe commands: read-only commands skip the approval dialog
   const safeRun = await core.runTool("run_command", { command: "pwd" });
@@ -1022,9 +1024,10 @@ for (const k of Object.keys(process.env)) {
   app.onSettingChanged("plan", "on");
   const planTools = app.activeTools().map((t) => t.function.name);
   check(
-    "App: plan mode hides mutating tools and shows PLAN badge",
+    "App: plan mode hides mutating tools and shows PLAN status chip",
     app.cfg.settings.plan === true &&
-      app.headerLine().includes("PLAN") &&
+      app.statusLine().includes("PLAN") &&
+      !app.headerLine().includes("PLAN") &&
       planTools.includes("read_file") &&
       !planTools.includes("edit_file") &&
       !planTools.includes("write_file") &&
@@ -1033,7 +1036,7 @@ for (const k of Object.keys(process.env)) {
   const blocked = await core.runTool("edit_file", { path: "src/math.js", old_string: "a + b", new_string: "a - b" });
   check("App: plan mode blocks edits even with auto-approve", !!blocked.error && /cancelled/i.test(blocked.error));
   app.onSettingChanged("plan", "off");
-  check("App: plan mode clears the PLAN badge", !app.headerLine().includes("PLAN") && app.activeTools().some((t) => t.function.name === "edit_file"));
+  check("App: plan mode clears the PLAN status chip", !app.statusLine().includes("PLAN") && !app.headerLine().includes("PLAN") && app.activeTools().some((t) => t.function.name === "edit_file"));
 
   app.onSettingChanged("autoEdits", "on");
   const autoEdited = await core.runTool("edit_file", { path: "src/math.js", old_string: "a + b", new_string: "a - b" });
