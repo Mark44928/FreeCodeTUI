@@ -1674,6 +1674,12 @@ export class App {
 
   onGlobalKey(data) {
     if (matchesKey(data, "ctrl+c")) {
+      // With an overlay open (settings, pickers, dialogs), Ctrl+C closes it
+      // instead of aborting the running model or quitting the app.
+      if (this.tui.hasOverlay()) {
+        this.closeOverlay();
+        return { consume: true };
+      }
       if (this.streaming) {
         this.stopStream();
       } else {

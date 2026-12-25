@@ -1044,6 +1044,19 @@ for (const k of Object.keys(process.env)) {
   app.onSettingChanged("autoEdits", "off");
   fs.writeFileSync(path.join(workRoot, "src", "math.js"), "export function add(a, b) {\n  return a + b;\n}\n");
 
+  // Settings overlay must not abort a running model: Ctrl+C closes the overlay,
+  // Escape is left to the list component.
+  let aborted = false;
+  app.streaming = true;
+  app.abort = { abort() { aborted = true; } };
+  app.openSettings();
+  const escResult = app.onGlobalKey("\x1b");
+  check("App: Escape with settings open does not abort the model", !escResult && !aborted && app.tui.hasOverlay());
+  const ctrlResult = app.onGlobalKey("\x03");
+  check("App: Ctrl+C with settings open closes it instead of aborting the model", !!ctrlResult?.consume && !aborted && !app.tui.hasOverlay());
+  app.streaming = false;
+  app.abort = null;
+
   const doc = app.doctorReport();
   check("App: doctor reports workspace, node and permission modes", doc.includes("Workspace:") && doc.includes("Node:") && doc.includes("Permissions:") && doc.includes("Test command: npm test"));
   const ctxReport = app.contextReport();
