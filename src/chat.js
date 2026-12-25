@@ -524,6 +524,9 @@ export async function streamChat(opts) {
       if (!msg) throw new ChatError("Gateway returned an unexpected payload.", { kind: "parse" });
       if (msg.tool_calls && msg.tool_calls.length) {
         if (silenceErr) throw silenceErr;
+        // A preamble alongside native tool calls is user-visible progress;
+        // stream it instead of swallowing it with the tool round.
+        if (msg.content) onToken(String(msg.content));
         // Same Gemini signature preservation as the SSE path: normalize any
         // flattened signature onto the canonical extra_content shape.
         for (const tc of msg.tool_calls) {
@@ -611,6 +614,7 @@ export async function streamChat(opts) {
         text = msg.content;
       }
       if (msg?.tool_calls?.length) {
+        if (msg.content) onToken(String(msg.content));
         for (const tc of msg.tool_calls) {
           toolCalls.set(tc.id || String(toolCalls.size), { id: tc.id, name: tc.function?.name || "", args: tc.function?.arguments || "", sig: thoughtSignatureOf(tc) });
         }

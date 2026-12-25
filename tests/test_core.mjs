@@ -45,6 +45,7 @@ import { fmtK, exportChatJson, App } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane } from "../src/components.js";
 import { highlightLines } from "../src/highlight.js";
 import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
+import { ICONS } from "../src/icons.js";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 let passed = 0;
@@ -355,6 +356,37 @@ async function runChat(rounds, extra = {}) {
   const { result, messages } = await runChat([toolRound("read_file", { path: "nope.js" }), textRound("recovered after the error")]);
   check("failed tool result still returns to the model", result.text === "recovered after the error");
   check("failed tool result is pushed on the wire", messages.some((m) => m.role === "tool" && /error/i.test(m.content)));
+}
+{
+  const plainTool = jsonRes({
+    choices: [{
+      message: {
+        content: "Checking the time.",
+        tool_calls: [{ id: "c1", type: "function", function: { name: "get_time", arguments: JSON.stringify({ zone: "UTC" }) } }],
+      },
+      finish_reason: "tool_calls",
+    }],
+  });
+  const plainText = jsonRes({ choices: [{ message: { content: "It is nine PM." }, finish_reason: "stop" }] });
+  const queue = [plainTool, plainText];
+  let emitted = "";
+  await withFetch(
+    (url, opts) => {
+      if (url.includes("worldclock")) return jsonRes({ datetime: "9:00 PM", timezone: "UTC", utc_offset: "+0" });
+      if (opts && String(opts.body || "").includes('"messages"')) return queue.shift() || plainText;
+      return jsonRes({ error: "not mocked" }, 500);
+    },
+    () =>
+      chatApi.streamChat({
+        gateway: core.GATEWAYS.kilo,
+        model: "test-model",
+        messages: [{ role: "user", content: "time" }],
+        onToken: (t) => {
+          emitted += t;
+        },
+      })
+  );
+  check("plain-JSON tool round streams the preamble", emitted.includes("Checking the time.") && emitted.includes("It is nine PM."));
 }
 {
   let err = null;
@@ -855,6 +887,7 @@ check(
   check("parseChatImport rejects oversized chats loudly", !!over.error && /too many messages/.test(over.error) && over.chats.length === 0);
   const sys = core.composeSystem(["x", "prefer metric"]);
   check("composeSystem keeps rules and appends prefs additively", sys.includes(core.SYSTEM_PROMPT) && sys.includes("do not override") && sys.includes("prefer metric"));
+  check("system prompt teaches agent-style tool use", core.SYSTEM_PROMPT.includes("preamble") && core.SYSTEM_PROMPT.includes("todo_write") && core.SYSTEM_PROMPT.includes("PLAN mode") && core.SYSTEM_PROMPT.includes("smallest complete change"));
   check("contextState levels", core.contextState(96, 100).level === "full" && core.contextState(85, 100).level === "high" && core.contextState(10, 100).level === "ok");
   check("fmtK formats tokens", fmtK(1048576) === "1M" && fmtK(262144) === "262k" && fmtK(0) === "0");
   check("estimateTokens counts text + attachments", core.estimateTokens([{ role: "user", content: "abcd" }, { role: "user", content: "", attachments: [{ kind: "image" }] }]) === 901);
@@ -1025,7 +1058,7 @@ for (const k of Object.keys(process.env)) {
   // powerline glyphs: separate toggle from Nerd Font icons
   check("App: header + status use Powerline arrows by default", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
   app.onSettingChanged("powerline", "off");
-  check("App: powerline off drops arrows but keeps Nerd Font icons", app.cfg.settings.powerline === false && !app.headerLine().includes("\ue0b0") && !app.statusLine().includes("\ue0b0") && app.headerLine().includes("\uf544"));
+  check("App: powerline off drops arrows but keeps Nerd Font icons", app.cfg.settings.powerline === false && !app.headerLine().includes("\ue0b0") && !app.statusLine().includes("\ue0b0") && app.headerLine().includes(ICONS.robot));
   app.onSettingChanged("powerline", "on");
   check("App: powerline setting turns arrows back on", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
 
@@ -1191,7 +1224,7 @@ for (const k of Object.keys(process.env)) {
   setIcons(true);
   setPowerline(false);
   const flat = T.powerlineBar(segs);
-  check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === "\uf544" && !flat.includes("\ue0b0") && flat.includes("·"));
+  check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === ICONS.robot && ICONS.robot.codePointAt(0) === 0xee0d && !flat.includes("\ue0b0") && flat.includes("·"));
   setPowerline(true);
   setPowerlineStyle("round");
   const roundBar = T.powerlineBar(segs);

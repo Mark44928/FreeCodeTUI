@@ -4,7 +4,7 @@
 export const ICONS = {
   wordmark: "\uf0e6", // nf-fa-comment-dots — app header
   user: "\uf007", // nf-fa-user — your messages
-  robot: "\uf544", // nf-fa-robot — assistant messages
+  robot: "\uEE0D", // nf-fa-robot — assistant messages
   clock: "\uf017", // nf-fa-clock — timestamps
   bolt: "\uf0e7", // nf-fa-bolt — streaming / effort
   search: "\uf002", // nf-fa-search — searches
