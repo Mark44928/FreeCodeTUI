@@ -969,6 +969,22 @@ export function parseChatImport(raw) {
         }
         if (srcs.length) msg.sources = srcs;
       }
+      // Per-round thinking blocks (preferred). Backward compat: a single
+      // reasoning string becomes one block.
+      if (Array.isArray(m.reasoningBlocks) && m.reasoningBlocks.length) {
+        const blocks = [];
+        for (const b of m.reasoningBlocks.slice(0, 32)) {
+          if (!b || typeof b !== "object") continue;
+          const text = String(b.text ?? "").slice(0, 100000);
+          if (!text.trim()) continue;
+          const block = { text };
+          if (typeof b.ms === "number" && Number.isFinite(b.ms)) block.ms = Math.max(0, b.ms);
+          blocks.push(block);
+        }
+        if (blocks.length) msg.reasoningBlocks = blocks;
+      } else if (typeof m.reasoning === "string" && m.reasoning.trim()) {
+        msg.reasoningBlocks = [{ text: String(m.reasoning).slice(0, 100000) }];
+      }
       if (Array.isArray(m.attachments)) {
         const atts = [];
         for (const a of m.attachments.slice(0, MAX_ATTACHMENTS)) {

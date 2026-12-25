@@ -3092,6 +3092,8 @@ export class App {
       role: "assistant",
       content: "",
       reasoning: "",
+      reasoningBlocks: [],
+      currentReasoning: "",
       reasoningMs: 0,
       ts: Date.now(),
       modelLabel: `${this.gateway}/${this.model}`,
@@ -3189,19 +3191,36 @@ export class App {
             generation: this.cfg.settings.generation,
             signal: this.abort.signal,
             onReasoning: (chunk) => {
-              assistant.reasoning += chunk;
+              assistant.currentReasoning += chunk;
               if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
+              markDirty();
+            },
+            onRoundEnd: (block) => {
+              if (block && block.trim()) {
+                assistant.reasoningBlocks.push({ text: block, ms: Date.now() - thinkT0 });
+              }
+              assistant.currentReasoning = "";
+              assistant.reasoningMs = 0;
               markDirty();
             },
             onToken: (tok) => {
               assistant.content += tok;
-              if (assistant.reasoning && !assistant.reasoningMs) {
+              if (assistant.currentReasoning && !assistant.reasoningMs) {
                 assistant.reasoningMs = Date.now() - thinkT0;
               }
               markDirty();
             },
             onTool: (name, args) => {
-              startToolCall(assistant, name, args);
+              const call = startToolCall(assistant, name, args);
+              // Seal the reasoning that led to this tool call as a per-round
+              // block attached to the call, so it renders above the tool rather
+              // than accumulating into one block for the whole turn.
+              if (assistant.currentReasoning && assistant.currentReasoning.trim()) {
+                call.reasoning = assistant.currentReasoning;
+                call.reasoningMs = assistant.reasoningMs || Math.max(1, Date.now() - thinkT0);
+                assistant.currentReasoning = "";
+                assistant.reasoningMs = 0;
+              }
               let label = `Using ${name}…`;
               if (name === "run_command") label = `Run: ${String((args && args.command) || "").slice(0, 80)}…`;
               else if (name === "edit_file" || name === "write_file") label = `${name === "edit_file" ? "Edit" : "Write"}: ${String((args && args.path) || "").slice(0, 80)}…`;
@@ -3234,7 +3253,8 @@ export class App {
           modelId = next.id;
           attemptMeta = next;
           assistant.content = "";
-          assistant.reasoning = "";
+          assistant.currentReasoning = "";
+          assistant.reasoningBlocks = [];
           assistant.reasoningMs = 0;
           view?.refresh();
           this.notify(
@@ -3248,8 +3268,10 @@ export class App {
 
       if (out) {
         assistant.content = out.text || assistant.content;
-        if (out.reasoning) assistant.reasoning = out.reasoning;
-        if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
+        if (out.reasoning && out.reasoning.trim()) {
+          assistant.reasoningBlocks.push({ text: out.reasoning, ms: out.reasoningMs || 0 });
+        }
+        assistant.currentReasoning = "";
         if (Array.isArray(out.sources) && out.sources.length) assistant.sources = out.sources;
         if (out.model && attemptGw.id === this.gateway && out.model !== modelId) {
           chat.servedBy = out.model;
@@ -3263,7 +3285,7 @@ export class App {
     } catch (err) {
       delete assistant.streaming;
       if (err && err.name === "AbortError") {
-        if (assistant.content || assistant.reasoning) {
+        if (assistant.content || assistant.currentReasoning || (assistant.reasoningBlocks && assistant.reasoningBlocks.length)) {
           assistant.stopped = true;
         } else {
           const i = chat.messages.indexOf(assistant);
@@ -3273,7 +3295,7 @@ export class App {
         this.notify("Stopped.", "warn", 2000);
       } else {
         const msg = err instanceof chatApi.ChatError ? err.message : String((err && err.message) || err);
-        if (assistant.content || assistant.reasoning) {
+        if (assistant.content || assistant.currentReasoning || (assistant.reasoningBlocks && assistant.reasoningBlocks.length)) {
           assistant.interrupted = true;
         } else {
           assistant.failed = true;
@@ -3407,9 +3429,16 @@ export function exportChatJson(chat) {
         out.failMsg = m.failMsg;
         out.failKind = m.failKind;
       }
-      if (m.reasoning) {
-        out.reasoning = m.reasoning;
-        if (m.reasoningMs) out.reasoningMs = m.reasoningMs;
+      if (Array.isArray(m.reasoningBlocks) && m.reasoningBlocks.length) {
+        out.reasoningBlocks = m.reasoningBlocks.map((b) => {
+          const o = { text: b.text };
+          if (b.ms) o.ms = b.ms;
+          return o;
+        });
+      }
+      // Backward compat: keep a single reasoning string for older imports.
+      if (m.currentReasoning && m.currentReasoning.trim()) {
+        out.reasoning = m.currentReasoning;
       }
       if (Array.isArray(m.sources) && m.sources.length) out.sources = m.sources;
       if (Array.isArray(m.attachments) && m.attachments.length) {

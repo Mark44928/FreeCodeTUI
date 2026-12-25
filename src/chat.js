@@ -311,6 +311,7 @@ export async function streamChat(opts) {
     useTools = true,
     onToken,
     onReasoning = null,
+    onRoundEnd = null,
     onTool,
     onToolResult = null,
     modelMeta = null,
@@ -339,6 +340,12 @@ export async function streamChat(opts) {
     reasoningEndedAt = Date.now();
     reasoning += chunk;
     if (onReasoning) onReasoning(chunk);
+  };
+  const finishRound = () => {
+    if (onRoundEnd) onRoundEnd(reasoning);
+    reasoning = "";
+    reasoningStartedAt = 0;
+    reasoningEndedAt = 0;
   };
   // tool loop: real coding tasks need many inspect/edit/test rounds
   for (let round = 0; round < 24; round++) {
@@ -541,6 +548,7 @@ export async function streamChat(opts) {
           narrationNudges = 0;
           emptyStage = 0;
           overloadStage = 0;
+          finishRound();
           continue;
         }
       }
@@ -555,6 +563,7 @@ export async function streamChat(opts) {
           const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources, onToolResult);
           if (handled) {
             lastToolResult = handled;
+            finishRound();
             continue;
           }
         }
@@ -569,12 +578,14 @@ export async function streamChat(opts) {
           role: "user",
           content: narrationNudge((tools || []).map((t) => t.function?.name)),
         });
+        finishRound();
         continue;
       }
       const merged = [carried, text].filter(Boolean).join("\n\n");
       if (lastToolResult && postToolNudges < 1 && !merged.trim()) {
         postToolNudges += 1;
         messages.push({ role: "user", content: POST_TOOL_NUDGE });
+        finishRound();
         continue;
       }
       const finalText = merged;
@@ -716,6 +727,7 @@ export async function streamChat(opts) {
         narrationNudges = 0;
         emptyStage = 0;
         overloadStage = 0;
+        finishRound();
         continue;
       }
     }
@@ -726,6 +738,7 @@ export async function streamChat(opts) {
         role: "user",
         content: narrationNudge((tools || []).map((t) => t.function?.name)),
       });
+      finishRound();
       continue;
     }
     if (text) carried = carried ? carried + "\n\n" + text : text;
@@ -738,6 +751,7 @@ export async function streamChat(opts) {
       postToolNudges += 1;
       messages.push({ role: "assistant", content: text || null });
       messages.push({ role: "user", content: POST_TOOL_NUDGE });
+      finishRound();
       continue;
     }
     const finalText = stripTextToolMarkup(text || carried);
@@ -758,6 +772,7 @@ export async function streamChat(opts) {
         delete body.reasoning_effort;
         useTools = false;
       }
+      finishRound();
       continue;
     }
     // A silent final round after a tool ran: show what the tool found

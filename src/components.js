@@ -213,25 +213,23 @@ export class MessageView {
         (bits.length ? T.muted(" · " + bits.join(" · ")) : "")
     );
 
-    if (m.reasoning && this.showReasoning) {
-      const thinkLabel =
-        m.streaming && !m.content
-          ? "Thinking…"
-          : m.reasoningMs
-            ? `Thought for ${formatThinkMs(m.reasoningMs)}`
-            : "Thought";
-      const chevron = T.icon("chevron");
-      lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
-      for (const l of wrapTextWithAnsi(String(m.reasoning).trim(), inner - 2)) {
-        lines.push(T.border("▏") + T.reasoning(l));
+    if (this.showReasoning && !(Array.isArray(m.toolCalls) && m.toolCalls.length)) {
+      const text = m.currentReasoning || m.reasoning || "";
+      if (text && String(text).trim()) {
+        const chevron = T.icon("chevron");
+        const thinkLabel = m.streaming && !m.content ? "Thinking…" : "Thought";
+        lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
+        for (const l of wrapTextWithAnsi(String(text).trim(), inner - 2)) {
+          lines.push(T.border("▏") + T.reasoning(l));
+        }
+        lines.push("");
       }
-      lines.push("");
     }
 
     if (Array.isArray(m.plan) && m.plan.length) {
-      lines.push(T.inkSoft("Plan"));
+      lines.push(T.inkSoft("Updated Plan"));
       for (const item of m.plan) {
-        const mark = item.status === "completed" ? "✓" : item.status === "in_progress" ? "◐" : "○";
+        const mark = item.status === "completed" ? "✓" : item.status === "in_progress" ? "→" : "•";
         const color = item.status === "completed" ? T.ok : item.status === "in_progress" ? T.accent : T.muted;
         lines.push(truncateToWidth("  " + color(mark) + " " + T.ink(item.content), width));
       }
@@ -239,31 +237,58 @@ export class MessageView {
     }
 
     if (Array.isArray(m.toolCalls) && m.toolCalls.length) {
-      const iconFor = (name) => {
-        if (name === "run_command") return "terminal";
-        if (name === "read_file" || name === "write_file" || name === "edit_file") return "pencil";
-        if (name === "list_files" || name === "search_code") return "search";
-        if (name === "git_status" || name === "git_diff") return "branch";
-        if (name === "web_search" || name === "fetch_url") return "globe";
-        return "tools";
-      };
+      let renderedLegacyReasoning = false;
       for (const call of m.toolCalls) {
-        const status =
-          call.status === "running"
-            ? T.muted("running…")
-            : call.status === "error"
-              ? T.err("failed")
-              : T.ok("done");
-        const color = call.status === "error" ? T.err : call.status === "running" ? T.muted : T.ok;
-        const detail = call.detail ? T.muted(" · " + call.detail) : "";
+        // Render the reasoning block that preceded this tool call.
+        if (call.reasoning && String(call.reasoning).trim() && this.showReasoning) {
+          const b = { text: call.reasoning, ms: call.reasoningMs || 0 };
+          const thinkLabel = b.ms ? `Thought for ${formatThinkMs(b.ms)}` : "Thought";
+          const chevron = T.icon("chevron");
+          lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
+          for (const l of wrapTextWithAnsi(String(b.text).trim(), inner - 2)) {
+            lines.push(T.border("▏") + T.reasoning(l));
+          }
+          lines.push("");
+        } else if (!renderedLegacyReasoning && !call.reasoning && m.reasoning && String(m.reasoning).trim() && this.showReasoning && call === m.toolCalls[0]) {
+          // Legacy: single reasoning string renders once before the first tool.
+          const chevron = T.icon("chevron");
+          lines.push(T.inkSoft((chevron ? chevron + " " : "") + "Thought"));
+          for (const l of wrapTextWithAnsi(String(m.reasoning).trim(), inner - 2)) {
+            lines.push(T.border("▏") + T.reasoning(l));
+          }
+          lines.push("");
+          renderedLegacyReasoning = true;
+        }
+        const running = call.status === "running";
+        const failed = call.status === "error";
+        const bullet = running ? T.muted("▸") : failed ? T.err("▸") : T.ok("▸");
+        const status = running ? T.muted("running…") : failed ? T.err("failed") : T.ok("done");
         const ms = call.ms ? T.muted(` · ${call.ms}ms`) : "";
+        const detail = call.detail ? " " + T.muted(call.detail) : "";
         lines.push(
           truncateToWidth(
-            "  " + T.iconGap(iconFor(call.name), color) + T.ink(call.name) + detail + "  " + status + ms,
+            "  " + bullet + " " + T.ink(call.name) + detail + "  " + status + ms,
             width
           )
         );
-        if (call.summary) lines.push(truncateToWidth("    " + T.muted(call.summary), width));
+        if (call.summary) {
+          lines.push(
+            truncateToWidth(
+              "  " + T.muted("└") + " " + (failed ? T.err(call.summary) : T.muted(call.summary)),
+              width
+            )
+          );
+        }
+      }
+      lines.push("");
+    }
+
+    // Trailing reasoning (final answer's thinking) if not already shown.
+    if (this.showReasoning && m.currentReasoning && String(m.currentReasoning).trim()) {
+      const chevron = T.icon("chevron");
+      lines.push(T.inkSoft((chevron ? chevron + " " : "") + "Thought"));
+      for (const l of wrapTextWithAnsi(String(m.currentReasoning).trim(), inner - 2)) {
+        lines.push(T.border("▏") + T.reasoning(l));
       }
       lines.push("");
     }

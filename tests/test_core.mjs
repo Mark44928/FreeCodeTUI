@@ -674,8 +674,8 @@ check(
     { modelLabel: "kilo/free" }
   );
   const text = view.render(80).join("\n");
-  check("MessageView renders tool-call cards with status and detail", text.includes("read_file") && text.includes("src/math.js") && text.includes("done") && text.includes("12ms") && text.includes("run_command") && text.includes("failed"));
-  check("MessageView renders the visible task plan", text.includes("Plan") && text.includes("Read the file") && text.includes("Patch it") && text.includes("✓") && text.includes("◐"));
+  check("MessageView renders step-by-step tool calls with results", text.includes("read_file") && text.includes("src/math.js") && text.includes("done") && text.includes("12ms") && text.includes("└") && text.includes("Read src/math.js (3 lines)") && text.includes("run_command") && text.includes("failed") && text.includes("exit 1"));
+  check("MessageView renders the visible task plan", text.includes("Updated Plan") && text.includes("Read the file") && text.includes("Patch it") && text.includes("✓") && text.includes("→"));
 }
 {
   check("terminal key mapping", keyToTmux("enter") === "C-m" && keyToTmux("\u0003") === "C-c" && keyToTmux("up") === "Up");
