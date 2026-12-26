@@ -309,7 +309,7 @@ export const GATEWAYS = {
     base: "", // filled from config: any OpenAI-compatible endpoint
     modelsPath: "/models",
     browserOk: false,
-    keyed: true,
+    keyed: false,
     optionalKey: true,
     keylessCatalog: true,
     note: "Any OpenAI-compatible endpoint (Ollama, LM Studio, any provider)",
@@ -345,6 +345,14 @@ export function proxyUrl(prefix, target) {
 }
 
 export function gatewayHeaders(gw, key) {
+  // Custom (OpenAI-compatible) endpoints may need a key even though the
+  // gateway itself is not "keyed" — send it when one is set so llama.cpp
+  // servers with auth still work, and stay keyless when none is set.
+  if (gw && gw.id === "custom") {
+    const k = (typeof key === "string" ? key : "").trim();
+    if (k) return { Authorization: "Bearer " + k };
+    return {};
+  }
   if (gw.keyed) {
     const k = (typeof key === "string" ? key : "").trim();
     if (!k) return {};

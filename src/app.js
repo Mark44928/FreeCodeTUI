@@ -1495,9 +1495,11 @@ export class App {
     const priceIcon = (m) =>
       m.free
         ? T.iconGap("star", T.ok)
-        : gateHasFree[m.gate]
-          ? T.iconGap("dollar", T.muted)
-          : T.iconGap("key", T.accent);
+        : m.gate === "custom"
+          ? T.iconGap("globe", T.accent) // custom OpenAI-compatible endpoint, key optional
+          : gateHasFree[m.gate]
+            ? T.iconGap("dollar", T.muted)
+            : T.iconGap("key", T.accent);
     const getItems = (q) => {
       const needle = q.trim().toLowerCase();
       let out = rows;
