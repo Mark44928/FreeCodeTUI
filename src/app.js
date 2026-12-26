@@ -124,6 +124,7 @@ const SLASH_COMMANDS = [
   { name: "safe", description: "Auto-run read-only commands: /safe on|off" },
   { name: "plan", description: "Toggle read-only plan mode: /plan on|off" },
   { name: "autoedit", description: "Auto-approve file edits: /autoedit on|off" },
+  { name: "auto-route", description: "Toggle auto-route to a replacement model: /auto-route on|off (alias /auto)" },
   { name: "pwd", description: "Show the workspace root" },
   { name: "cd", description: "Change workspace root: /cd <path>" },
   { name: "status", description: "Show git branch and working tree summary" },
