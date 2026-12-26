@@ -2422,7 +2422,8 @@ export class App {
         else this.notify("Usage: /safe on|off", "warn");
         return true;
       }
-      case "auto-route": {
+      case "auto-route":
+      case "auto": {
         const v = rest.toLowerCase();
         if (!rest) this.applyAutoRouteModel(!this.cfg.settings.autoRouteModel);
         else if (v === "on" || v === "off") this.applyAutoRouteModel(v === "on");
