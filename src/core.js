@@ -55,19 +55,7 @@ export const GATEWAYS = {
     // makes the free variant indistinguishable from the paid row.
     label: (m) => String(m.id || ""),
   },
-  horde: {
-    id: "horde",
-    name: "AI Horde",
-    base: "https://oai.aihorde.net/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    auth: () => ({ Authorization: "Bearer 0000000000" }),
-    note: "Volunteer GPUs · queued, may be slow",
-    reasoningParams: false, // endpoint 400s on include_reasoning
-    // Catalog rows are {id, context_length, architecture:{input_modalities}}.
-    isFree: (m) => !!m.id,
-    label: (m) => String(m.id || ""),
-  },
+
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -318,7 +306,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "nvidia", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "nvidia", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.

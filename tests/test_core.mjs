@@ -113,9 +113,7 @@ check(
     core.gatewayHeaders(core.GATEWAYS.google, "k")["x-goog-api-key"] === "k" &&
     Object.keys(core.gatewayHeaders(core.GATEWAYS.google, "")).length === 0
 );
-check("horde sends the dummy bearer", core.gatewayHeaders(core.GATEWAYS.horde, "")?.Authorization === "Bearer 0000000000");
-check(
-  "analytics: free flags on keyless/paid rows",
+check("analytics: free flags on keyless/paid rows",
   core.GATEWAYS.kilo.isFree({ id: "a", isFree: true }) === true &&
     core.GATEWAYS.kilo.isFree({ id: "a" }) === false &&
     core.GATEWAYS.openrouter.isFree({ id: "x/y", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text"] } }) === true &&
