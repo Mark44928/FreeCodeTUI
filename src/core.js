@@ -7,6 +7,7 @@
 
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
+import * as customMcp from "./custom-mcp.js";
 import { RUN_COMMAND_TOOL, runCommandTool } from "./run-command.js";
 import {
   CODE_TOOLS,
@@ -1335,6 +1336,9 @@ export async function runTool(name, args) {
   // Wolfram Cloud MCP tools (wf_ prefix) are discovered at runtime from the
   // keyless remote server; see js/wolfram-mcp.js.
   if (name.startsWith("wf_")) return wolframMcp.wfCall(name, args);
+  // Custom MCP servers (mcp_<server>_<tool> prefix) are configured in
+  // .freecode/mcp.json / user config and proxied to their server.
+  if (name.startsWith("mcp_")) return customMcp.cmCall(name, args);
   return { error: `Unknown tool "${name}".` };
 }
 

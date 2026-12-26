@@ -35,6 +35,7 @@ import * as store from "../src/store.js";
 import * as suggestions from "../src/suggestions.js";
 import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
+import * as customMcp from "../src/custom-mcp.js";
 import { setApprovalHook } from "../src/approval.js";
 import * as workspace from "../src/workspace.js";
 import { listFileChanges, rewindLastChange } from "../src/code-tools.js";
@@ -791,6 +792,32 @@ check(
     check("wolfram MCP call returns text", out === "4");
     check("wolfram MCP sends no auth header", sawAuth === false);
   });
+}
+{
+  // Custom MCP: add config, approval gate, prefixed tools, HTTP round-trip
+  const cdir = path.join(tmpRoot, "cmcp");
+  const wcfg = path.join(cdir, "workspace", ".freecode", "mcp.json");
+  const ucfg = path.join(cdir, "user", "mcp.json");
+  customMcp.configurePaths(ucfg, wcfg);
+  const added = customMcp.addServer({ mcpServers: { demo: { type: "http", url: "https://demo.example/mcp" } } });
+  check("custom MCP addServer writes workspace config", added === 1 && fs.existsSync(wcfg));
+  check("workspace MCP server starts pending approval", customMcp.cmStatus("demo").state === "pending" && (await customMcp.cmTools()).length === 0);
+  customMcp.approveServer("demo", true);
+  const cmMock = (url, opts) => {
+    const body = JSON.parse(String(opts.body || "{}"));
+    if (body.method === "initialize") return jsonRes({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-11-25" } }, 200, { "mcp-session-id": "c1" });
+    if (body.method === "notifications/initialized") return { ok: true, status: 202, headers: { get: () => null }, text: async () => "" };
+    if (body.method === "tools/list") return jsonRes({ jsonrpc: "2.0", id: body.id, result: { tools: [{ name: "echo", description: "Echo", inputSchema: { type: "object" } }] } });
+    if (body.method === "tools/call") return jsonRes({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "hi" }] } });
+    return jsonRes({}, 404);
+  };
+  await withFetch(cmMock, async () => {
+    const tools = await customMcp.cmTools();
+    check("custom MCP discovers tools with mcp_ prefix", tools.length === 1 && tools[0].function.name === "mcp_demo_echo");
+    const out = await core.runTool("mcp_demo_echo", { x: 1 });
+    check("custom MCP call routes through core.runTool", out && out.output === "hi");
+  });
+  customMcp.endAll();
 }
 
 // ── 6. store ──────────────────────────────────────────────────────────────

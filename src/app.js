@@ -24,6 +24,7 @@ import * as core from "./core.js";
 import * as chatApi from "./chat.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
+import * as customMcp from "./custom-mcp.js";
 import { setApprovalHook } from "./approval.js";
 import {
   workspaceRoot,
@@ -268,6 +269,10 @@ function short(s) {
 export class App {
   constructor({ terminal = new ProcessTerminal() } = {}) {
     this.cfg = store.loadConfig();
+    customMcp.configurePaths(
+      path.join(store.configDir(), "mcp.json"),
+      path.join(workspaceRoot(), ".freecode", "mcp.json")
+    );
     this.keys = store.effectiveKeys(this.cfg);
     this.chats = [];
     this.activeId = "";
@@ -808,8 +813,8 @@ export class App {
     this.notify("Terminal session closed.", "info", 2000);
   }
 
-  activeTools(ghTools = [], wfTools = []) {
-    return [...core.TOOLS, ...ghTools, ...wfTools].filter(
+  activeTools(ghTools = [], wfTools = [], cmTools = []) {
+    return [...core.TOOLS, ...ghTools, ...wfTools, ...cmTools].filter(
       (t) => !(this.cfg.settings.plan && core.PLAN_BLOCKED_TOOLS.has(t.function.name))
     );
   }
@@ -2466,6 +2471,42 @@ export class App {
         this.send(prompt).catch((err) => this.notify(String((err && err.message) || err), "error", 5000));
         return true;
       }
+      case "mcp": {
+        const parts = rest.split(/\s+/).filter(Boolean);
+        const sub = (parts[0] || "").toLowerCase();
+        if (sub === "add") {
+          const json = rest.slice(parts[0].length).trim();
+          if (!json) {
+            this.notify('Usage: /mcp add {"mcpServers":{"name":{"command":"npx","args":[...]}}}', "warn", 6000);
+            return true;
+          }
+          try {
+            const n = customMcp.addServer(JSON.parse(json));
+            this.notify(`Added ${n} MCP server${n === 1 ? "" : "s"} — run /mcp approve <name>.`, "ok", 5000);
+          } catch (e) {
+            this.notify(`MCP add failed: ${String((e && e.message) || e)}`, "error", 6000);
+          }
+          return true;
+        }
+        if (sub === "approve" || sub === "deny") {
+          const name = parts[1];
+          if (!name) {
+            this.notify("Usage: /mcp approve <name>", "warn");
+            return true;
+          }
+          customMcp.approveServer(name, sub === "approve");
+          this.notify(`MCP server "${name}" ${sub === "approve" ? "approved" : "denied"}.`, "ok", 3000);
+          return true;
+        }
+        this.showOverlay(
+          new InfoDialog({
+            title: "MCP servers",
+            body: customMcp.listReport() + '\n\nAdd: /mcp add {"mcpServers":{"name":{"command":"npx","args":[…]}}}',
+            onClose: () => this.closeOverlay(),
+          })
+        );
+        return true;
+      }
       case "doctor":
       case "checkup":
         this.showOverlay(new InfoDialog({ title: "FreeCode doctor", body: this.doctorReport(), onClose: () => this.closeOverlay() }));
@@ -3128,6 +3169,7 @@ export class App {
     try {
       let ghTools = [];
       let wfTools = [];
+      let cmTools = [];
       try {
         ghTools = await githubMcp.ghTools();
         const st = githubMcp.ghStatus();
@@ -3142,7 +3184,12 @@ export class App {
       } catch {
         /* tools are optional */
       }
-      const tools = this.activeTools(ghTools, wfTools);
+      try {
+        cmTools = await customMcp.cmTools();
+      } catch {
+        /* tools are optional */
+      }
+      const tools = this.activeTools(ghTools, wfTools, cmTools);
       const modeLayers = [];
       if (this.cfg.settings.plan) {
         modeLayers.push(
