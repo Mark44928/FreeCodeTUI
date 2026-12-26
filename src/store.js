@@ -40,7 +40,7 @@ export const DEFAULT_CONFIG = {
     plan: false,
     safeCommands: true,
     autoCompact: true,
-    autoRouteModel: true,
+    autoRouteModel: false,
     effort: "",
     gateway: "",
     model: "",

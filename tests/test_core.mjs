@@ -1072,6 +1072,7 @@ for (const k of Object.keys(process.env)) {
     ],
     nvidia: [{ gate: "nvidia", id: "nv/a", free: false, caps: ["tools"], ctx: 2048, label: "nv/a" }],
   };
+  app.cfg.settings.autoRouteModel = true;
   app.applyModels();
   check("App: default visible model is a free row", app.models.length === 3 && app.visibleModels().length === 2 && app.visibleModels().some((m) => m.id === "k/free"));
   check("App: auto-pick lands on a usable keyless model, not a key-gated one", app.gateway === "kilo" && app.model === "k/free");
