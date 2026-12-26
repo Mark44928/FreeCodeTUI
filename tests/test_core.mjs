@@ -679,6 +679,18 @@ check(
   check("MessageView renders the visible task plan", text.includes("Updated Plan") && text.includes("Read the file") && text.includes("Patch it") && text.includes("✓") && text.includes("→"));
 }
 {
+  // Long reasoning collapses to THINK_MAX_LINES with an overflow count line.
+  const longReasoning = "The model reasons step by step. " + "x ".repeat(200);
+  const view = new MessageView({ role: "assistant", reasoning: longReasoning }, { modelLabel: "kilo/free" });
+  const lines = view.render(80);
+  const joined = lines.join("\n");
+  const thinkLineIdx = joined.indexOf("Thought");
+  const bodyLines = joined.slice(thinkLineIdx + 1).split("\n").filter((l) => l.includes("▏"));
+  const visibleBody = bodyLines.filter((l) => !l.includes("more lines"));
+  check("MessageView collapses long reasoning to <= THINK_MAX_LINES", visibleBody.length <= 4);
+  check("MessageView shows overflow count line", bodyLines.some((l) => l.includes("more lines")));
+}
+{
   check("terminal key mapping", keyToTmux("enter") === "C-m" && keyToTmux("\u0003") === "C-c" && keyToTmux("up") === "Up");
   const sent = [];
   let closed = false;
