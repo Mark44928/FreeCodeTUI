@@ -3406,6 +3406,7 @@ export class App {
           const kind = err && err.kind;
           this._failoverKind = kind;
           const canFailover =
+            this.cfg.settings.autoRouteModel !== false &&
             !(err && err.name === "AbortError") &&
             FAILOVER_KINDS.has(kind) &&
             this.abort &&
