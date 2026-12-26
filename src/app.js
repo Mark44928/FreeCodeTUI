@@ -36,6 +36,7 @@ import {
   workspaceSummary,
   splitForCompaction,
   readMemory,
+  readSkillFile,
   appendMemory,
   clearMemory,
   resolveInWorkspace,
@@ -265,6 +266,29 @@ function maskToken(t) {
 function short(s) {
   const t = String(s || "").trim().replace(/\s+/g, " ");
   return t.length > 40 ? t.slice(0, 39) + "…" : t;
+}
+
+// Glob-style tool name matching for allow/deny rules. Supports leading "*"
+// suffix/prefix wildcards (e.g. "run_command", "read_*", "*_file"). Exact match
+// takes priority; otherwise "*" matches any sequence of chars.
+export function matchesToolPattern(name, patterns) {
+  for (const p of patterns) {
+    const pat = String(p || "").trim();
+    if (!pat) continue;
+    if (pat === name) return true;
+    if (pat === "*") return true;
+    if (pat.startsWith("*") && pat.endsWith("*")) {
+      const mid = pat.slice(1, -1);
+      if (name.includes(mid)) return true;
+    } else if (pat.startsWith("*")) {
+      const suf = pat.slice(1);
+      if (name.endsWith(suf)) return true;
+    } else if (pat.endsWith("*")) {
+      const pre = pat.slice(0, -1);
+      if (name.startsWith(pre)) return true;
+    }
+  }
+  return false;
 }
 
 export class App {
@@ -828,6 +852,14 @@ export class App {
     if (request.kind === "command" && this.cfg.settings.plan === true) return Promise.resolve(false);
     if (request.kind === "command" && this.cfg.settings.safeCommands !== false && isSafeCommand(request.command)) {
       return Promise.resolve(true);
+    }
+    // Granular allow/deny rules (deny wins over allow).
+    const name = request.tool || request.name || "";
+    if (this.cfg.settings.denyTools && matchesToolPattern(name, this.cfg.settings.denyTools)) {
+      return Promise.resolve(false);
+    }
+    if (this.cfg.settings.allowTools && this.cfg.settings.allowTools.length && !matchesToolPattern(name, this.cfg.settings.allowTools)) {
+      return Promise.resolve(false);
     }
     return new Promise((resolve) => {
       let settled = false;
@@ -2384,6 +2416,24 @@ export class App {
         else this.notify("Usage: /safe on|off", "warn");
         return true;
       }
+      case "allow-tool": {
+        const pat = rest.trim();
+        if (!pat) {
+          this.notify("Allow tools: " + (this.cfg.settings.allowTools || []).join(", ") || "(none)", "info", 4000);
+          return true;
+        }
+        this.applyAllowTool(pat);
+        return true;
+      }
+      case "deny-tool": {
+        const pat = rest.trim();
+        if (!pat) {
+          this.notify("Deny tools: " + (this.cfg.settings.denyTools || []).join(", ") || "(none)", "info", 4000);
+          return true;
+        }
+        this.applyDenyTool(pat);
+        return true;
+      }
       case "plan": {
         const v = rest.toLowerCase();
         if (!rest) this.applyPlan(!this.cfg.settings.plan);
@@ -2885,6 +2935,22 @@ export class App {
     );
   }
 
+  applyAllowTool(pat) {
+    this.cfg.settings.allowTools = this.cfg.settings.allowTools || [];
+    if (!this.cfg.settings.allowTools.includes(pat)) this.cfg.settings.allowTools.push(pat);
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify("Allow tool rule added: " + pat, "info", 3000);
+  }
+
+  applyDenyTool(pat) {
+    this.cfg.settings.denyTools = this.cfg.settings.denyTools || [];
+    if (!this.cfg.settings.denyTools.includes(pat)) this.cfg.settings.denyTools.push(pat);
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify("Deny tool rule added: " + pat, "warn", 3000);
+  }
+
   applyAutoCompact(on) {
     this.cfg.settings.autoCompact = on === true || on === "on";
     store.saveConfig(this.cfg);
@@ -2995,7 +3061,7 @@ export class App {
     } catch {
       /* optional */
     }
-    return [
+    const out = [
       `Node: ${process.version}`,
       `Workspace: ${workspaceRoot()}`,
       `AGENTS.md: ${agents}`,
@@ -3006,7 +3072,10 @@ export class App {
       `PTY terminal: ${tmuxAvailable() ? "tmux ready" : "tmux missing (pkg install tmux)"}`,
       `Permissions: plan ${this.cfg.settings.plan ? "on" : "off"} · autoedit ${this.cfg.settings.autoEdits ? "on" : "off"} · yolo ${this.cfg.settings.yolo ? "on" : "off"} · safe commands ${this.cfg.settings.safeCommands === false ? "off" : "on"}`,
       "Shell effects are not tracked by /rewind; only agent edit_file/write_file changes are.",
-    ].join("\n");
+    ];
+    const skill = readSkillFile();
+    if (skill) out.push(`SKILL.md: ${skill.name} (${skill.text.length} chars)`);
+    return out.join("\n");
   }
 
   contextReport() {

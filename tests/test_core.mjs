@@ -42,7 +42,7 @@ import { listFileChanges, rewindLastChange } from "../src/code-tools.js";
 import { keyToTmux } from "../src/terminal.js";
 import { isSafeCommand } from "../src/safe-command.js";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
-import { fmtK, exportChatJson, App } from "../src/app.js";
+import { fmtK, exportChatJson, App, matchesToolPattern } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane } from "../src/components.js";
 import { highlightLines } from "../src/highlight.js";
 import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
@@ -629,6 +629,11 @@ check(
   check("git_status explains non-git workspace", !!git.error && /git repository/i.test(git.error));
   const ctx = workspace.workspaceContext();
   check("workspaceContext includes root, rules, and git state", ctx.includes(workRoot) && ctx.includes("Run the tests before claiming done") && ctx.includes("Git:"));
+  fs.writeFileSync(path.join(workRoot, "SKILL.md"), "# Coding skill\n\nAlways run tests after editing. Prefer read_file before edit_file.\n");
+  const ctxWithSkill = workspace.workspaceContext();
+  check("workspaceContext injects SKILL.md skills", ctxWithSkill.includes("Agent skills") && ctxWithSkill.includes("Always run tests after editing"));
+  const skill = workspace.readSkillFile();
+  check("readSkillFile reads SKILL.md", !!skill && skill.name === "SKILL.md" && skill.text.includes("Coding skill"));
   const split = workspace.splitForCompaction([1, 2, 3, 4, 5, 6, 7, 8], 3);
   check("splitForCompaction keeps recent turns verbatim", split.older.length === 5 && split.recent.length === 3 && split.recent.join() === "6,7,8");
   const mem = workspace.appendMemory("remember this fact");
@@ -836,7 +841,9 @@ check(
 
 {
   const cfg = store.loadConfig();
-  check("config defaults: banner/powerline on, angled style + match cap, YOLO/autoEdits/plan off, safe commands on, auto-compact on, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.powerlineCap === "match" && cfg.settings.yolo === false && cfg.settings.autoEdits === false && cfg.settings.plan === false && cfg.settings.safeCommands === true && cfg.settings.autoCompact === true && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
+  check("config defaults: banner/powerline on, angled style + match cap, YOLO/autoEdits/plan off, safe commands on, auto-compact on, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.powerlineCap === "match" && cfg.settings.yolo === false && cfg.settings.autoEdits === false && cfg.settings.plan === false && cfg.settings.safeCommands === true && cfg.settings.autoCompact === true && cfg.settings.showPaid === false && cfg.settings.showReasoning === true && Array.isArray(cfg.settings.allowTools) && Array.isArray(cfg.settings.denyTools));
+  // Granular tool allow/deny rules (Claude Code-style glob patterns).
+  check("matchesToolPattern exact + prefix + suffix + glob", matchesToolPattern("run_command", ["run_command"]) && matchesToolPattern("read_file", ["read_*"]) && matchesToolPattern("edit_file", ["*_file"]) && matchesToolPattern("write_file", ["*_file"]) && matchesToolPattern("anything", ["*"]) && !matchesToolPattern("run_command", ["edit_*"]) && !matchesToolPattern("x", []));
   cfg.keys.nvidia = "nvapi-test";
   cfg.settings.showPaid = true;
   cfg.settings.showBanner = false;

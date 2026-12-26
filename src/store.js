@@ -49,6 +49,11 @@ export const DEFAULT_CONFIG = {
     maxTokens: 0,
     customInstructions: "",
     persona: "default",
+    // Granular permission rules (Claude Code-style allow/deny). Deny wins over
+    // allow. Empty = no restriction beyond the built-in modes (plan/autoEdits/
+    // yolo/safeCommands). Patterns support leading "*" suffix/prefix wildcards.
+    allowTools: [],
+    denyTools: [],
     // Opt-in sampling parameters sent with every request. null/"" = leave the
     // field off the wire so the server uses its own default; nothing here is
     // sent unless the user sets it.

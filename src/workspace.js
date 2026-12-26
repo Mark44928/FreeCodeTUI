@@ -6,6 +6,24 @@ import { spawnSync } from "node:child_process";
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".crush", ".cache", "dist", "build", "coverage"]);
 const RULE_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "FREECODE.md"];
+const SKILL_FILES = ["SKILL.md", "SKILLS.md"];
+
+// Reusable agent skill instructions loaded from SKILL.md / SKILLS.md, the same
+// convention Claude Code, Codex and Cursor use for skill files. Injected into
+// the system prompt on every turn so the model knows which skills apply to
+// this workspace.
+export function readSkillFile() {
+  const root = workspaceRoot();
+  for (const name of SKILL_FILES) {
+    try {
+      const text = fs.readFileSync(path.join(root, name), "utf8").trim();
+      if (text) return { name, text };
+    } catch {
+      /* try the next convention */
+    }
+  }
+  return null;
+}
 
 let activeRoot = "";
 let gitCache = { root: "", at: 0, value: null };
@@ -191,6 +209,8 @@ export function workspaceContext() {
   const test = detectTestCommand();
   if (test) lines.push(`Test command: ${test.command} (${test.source})`);
   if (rules) lines.push(`Repository instructions (${rules.name}):\n${rules.text.slice(0, 8000)}`);
+  const skill = readSkillFile();
+  if (skill) lines.push(`Agent skills (${skill.name}):\n${skill.text.slice(0, 4000)}`);
   if (memory) lines.push(`Persistent memory (.freecode/memory.md):\n${memory.slice(0, 4000)}`);
   lines.push(
     "Coding workflow: inspect with read_file/list_files/search_code before editing; keep edits focused; run relevant tests/commands and check git diff before claiming success."
