@@ -920,10 +920,10 @@ export class App {
     }
     const visible = this.visibleModels();
     const ok = visible.some((m) => m.id === this.model && m.gate === this.gateway);
-    // Only auto-pick a replacement when the user has no saved model preference.
-    // Otherwise we may overwrite their choice before custom-gateway models
-    // (which load later) become visible.
-    if (!ok && visible.length && !this.cfg.settings.model) {
+    // Only auto-pick a replacement when the user has no saved model preference
+    // AND auto-routing is enabled. Otherwise we may overwrite their choice
+    // before custom-gateway models (which load later) become visible.
+    if (!ok && visible.length && !this.cfg.settings.model && this.cfg.settings.autoRouteModel !== false) {
       // Prefer a model that works immediately (keyless, or a key is present);
       // only fall back to the full visible list when nothing is usable yet.
       const usable = this.usableModels();
@@ -1692,6 +1692,7 @@ export class App {
       ["comments", "New temporary session", "Never saved to disk", () => this.newChat(true)],
       ["pencil", "Toggle plan mode", "Read-only planning; disables edits and shell tools", () => this.applyPlan(!this.cfg.settings.plan)],
       ["check", "Toggle safe commands", "Auto-run read-only commands without confirmation", () => this.applySafe(this.cfg.settings.safeCommands === false)],
+      ["route", "Toggle auto-route to model", "Auto-pick a model when the saved one is unavailable", () => this.applyAutoRouteModel(!this.cfg.settings.autoRouteModel)],
       ["pencil", "Toggle auto-approve edits", "Apply file edits without confirmation", () => this.applyAutoEdits(!this.cfg.settings.autoEdits)],
       ["terminal", "Run tests", "Detect and run the project's test command", () => this.runCommand("/test")],
       ["search", "Review current diff", "Ask the model for a prioritized code review", () => this.runCommand("/review")],
@@ -2421,6 +2422,13 @@ export class App {
         else this.notify("Usage: /safe on|off", "warn");
         return true;
       }
+      case "auto-route": {
+        const v = rest.toLowerCase();
+        if (!rest) this.applyAutoRouteModel(!this.cfg.settings.autoRouteModel);
+        else if (v === "on" || v === "off") this.applyAutoRouteModel(v === "on");
+        else this.notify("Usage: /auto-route on|off", "warn");
+        return true;
+      }
       case "allow-tool": {
         const pat = rest.trim();
         if (!pat) {
@@ -2935,6 +2943,17 @@ export class App {
     this.invalidateAll();
     this.notify(
       this.cfg.settings.safeCommands ? "Safe commands ON: read-only commands auto-run." : "Safe commands off: every command asks.",
+      "info",
+      3000
+    );
+  }
+
+  applyAutoRouteModel(on) {
+    this.cfg.settings.autoRouteModel = on === true || on === "on";
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(
+      this.cfg.settings.autoRouteModel ? "Auto-route to model: ON (picks a model when saved one is unavailable)." : "Auto-route to model: OFF (keeps saved model).",
       "info",
       3000
     );
