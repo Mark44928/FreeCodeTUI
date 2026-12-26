@@ -522,6 +522,57 @@ export class ConfirmDialog extends Container {
   invalidate() {}
 }
 
+// FireBurn: the "clear saved chats" send-off. Each saved chat title ignites in
+// turn (flame glyphs lick the row), embers orange, then collapses to ashes —
+// then the caller actually deletes the chats. Secret chats are never listed.
+export class FireBurn {
+  constructor(tui, opts = {}) {
+    this.tui = tui;
+    this.opts = opts;
+    this.titles = opts.titles || [];
+    this.frame = 0;
+    this.done = false;
+    this.container = new Container();
+    this.container.addChild(new Text(dialogTheme().title(opts.title || "🔥 Burning the saved chats…"), 1, 0));
+    this.rows = this.titles.map((t) => {
+      const row = new Text("", 1, 0);
+      this.container.addChild(row);
+      return row;
+    });
+    this.container.addChild(new Text(dialogTheme().hint("flames consume every saved chat…"), 1, 0));
+    this.timer = setInterval(() => this.tick(), 110);
+    setTimeout(() => this.stop(), opts.ms || 1600);
+  }
+  tick() {
+    this.frame++;
+    this.renderRows();
+    this.tui.requestRender();
+  }
+  renderRows() {
+    this.titles.forEach((t, i) => {
+      const ignite = i * 2;
+      const f = this.frame - ignite;
+      const row = this.rows[i];
+      if (f <= 0) {
+        row.setText("  " + t);
+        return;
+      }
+      if (f < 10) {
+        const flame = "^~^".repeat(1 + (f % 3));
+        row.setText((f % 2 ? T.warn : T.err)(flame + " " + t));
+        return;
+      }
+      row.setText(T.muted("~".repeat(Math.min(24, Math.max(1, t.length)))));
+    });
+  }
+  stop() {
+    if (this.done) return;
+    this.done = true;
+    clearInterval(this.timer);
+    this.opts.onDone?.();
+  }
+}
+
 export class InfoDialog extends Container {
   constructor(opts = {}) {
     super();
