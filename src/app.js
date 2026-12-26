@@ -920,7 +920,10 @@ export class App {
     }
     const visible = this.visibleModels();
     const ok = visible.some((m) => m.id === this.model && m.gate === this.gateway);
-    if (!ok && visible.length) {
+    // Only auto-pick a replacement when the user has no saved model preference.
+    // Otherwise we may overwrite their choice before custom-gateway models
+    // (which load later) become visible.
+    if (!ok && visible.length && !this.cfg.settings.model) {
       // Prefer a model that works immediately (keyless, or a key is present);
       // only fall back to the full visible list when nothing is usable yet.
       const usable = this.usableModels();
