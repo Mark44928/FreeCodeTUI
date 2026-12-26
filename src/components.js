@@ -24,11 +24,15 @@ import { keyToTmux } from "./terminal.js";
 // Cursor / Codex collapsed-thought UX.
 const THINK_MAX_LINES = 4;
 
-// Wrap text to `width`, collapsing to at most `maxLines` visible lines with
-// an overflow count line appended when truncated.
-function wrapTruncated(text, width, maxLines) {
+// Wrap text to `width`, collapsing to at most `maxLines` visible lines.
+// When `tail` is true (live streaming thinking), show the LAST maxLines lines
+// with a leading overflow indicator so the newest line stays visible — it
+// looks like work is happening. When `tail` is false (completed blocks), show
+// the FIRST maxLines lines with a trailing overflow count.
+function wrapTruncated(text, width, maxLines, tail = false) {
   const lines = wrapTextWithAnsi(String(text).trim(), width);
   if (lines.length <= maxLines) return lines;
+  if (tail) return [`…(${lines.length - maxLines} more lines)`].concat(lines.slice(-maxLines));
   return lines.slice(0, maxLines).concat(`…(${lines.length - maxLines} more lines)`);
 }
 
@@ -232,7 +236,7 @@ export class MessageView {
         const chevron = T.icon("chevron");
         const thinkLabel = m.streaming && !m.content ? "Thinking…" : "Thought";
         lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
-        for (const l of wrapTruncated(String(text).trim(), inner - 2, THINK_MAX_LINES)) {
+        for (const l of wrapTruncated(String(text).trim(), inner - 2, THINK_MAX_LINES, m.streaming && !m.content)) {
           lines.push(T.border("▏") + T.reasoning(l));
         }
         lines.push("");
@@ -300,7 +304,7 @@ export class MessageView {
     if (this.showReasoning && m.currentReasoning && String(m.currentReasoning).trim()) {
       const chevron = T.icon("chevron");
       lines.push(T.inkSoft((chevron ? chevron + " " : "") + "Thought"));
-      for (const l of wrapTruncated(String(m.currentReasoning).trim(), inner - 2, THINK_MAX_LINES)) {
+      for (const l of wrapTruncated(String(m.currentReasoning).trim(), inner - 2, THINK_MAX_LINES, true)) {
         lines.push(T.border("▏") + T.reasoning(l));
       }
       lines.push("");

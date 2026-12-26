@@ -3388,6 +3388,7 @@ export class App {
       this.rebuildTranscript();
       this.scrollView.scrollToEnd?.();
       this.refreshAll();
+      this.tui.setFocus(this.editor);
     }
   }
 
