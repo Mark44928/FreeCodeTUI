@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { THEME_NAMES } from "./theme.js";
-import { DEFAULT_BANDS, normalizeBands } from "./timed-themes.js";
+import { DEFAULT_BANDS, normalizeBands, normalizeClock } from "./timed-themes.js";
 
 export function configDir() {
   return (
@@ -31,7 +31,7 @@ export const DEFAULT_CONFIG = {
     theme: "midnight",
     // Timed themes: an opt-in schedule that re-themes by time of day. Bands are
     // { hour: 0-23, theme }; sanitized against THEME_NAMES on load.
-    timedThemes: { enabled: false, bands: DEFAULT_BANDS },
+    timedThemes: { enabled: false, bands: DEFAULT_BANDS, clock: "24h" },
     showBanner: true,
     showReasoning: true,
     showPaid: false,
@@ -154,7 +154,7 @@ function normalizeTimedThemes(raw) {
   const valid = (t) => THEME_NAMES.includes(t);
   let bands = normalizeBands(src.bands, valid);
   if (!bands.length) bands = normalizeBands(DEFAULT_BANDS, valid);
-  return { enabled: src.enabled === true, bands };
+  return { enabled: src.enabled === true, bands, clock: normalizeClock(src.clock) };
 }
 
 export function loadConfig() {

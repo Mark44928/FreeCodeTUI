@@ -1075,12 +1075,13 @@ export class TimedThemeEditor extends Container {
     };
     this.sel = 0;
     this.presetIdx = -1;
+    this.clock = opts.clock === "12h" ? "12h" : "24h";
     this._focused = false;
     this.title = new Text(dialogTheme().title(T.iconGap("clock", T.accent) + "Timed themes"), 1, 0);
     this.status = new Text("", 1, 0);
     this.hint = new Text(
       dialogTheme().hint(
-        opts.hint || "↑↓ band · ←→ theme · +- hour · a add · d del · p preset · t auto · Enter save · Esc back",
+        opts.hint || "↑↓ band · ←→ theme · +- hour · a add · d del · p preset · t auto · f 12/24h · Enter save · Esc back",
       ),
       1,
       0,
@@ -1120,7 +1121,7 @@ export class TimedThemeEditor extends Container {
     const rows = this.working.bands.map((band, i) => {
       const selected = i === this.sel;
       const marker = selected ? T.accent("▸ ") : T.muted("  ");
-      const body = `${timed.hourLabel(band.hour)} → ${band.theme}`;
+      const body = `${timed.hourLabel(band.hour, this.clock === "12h")} → ${band.theme}`;
       const txt = selected ? marker + T.bold(T.ink(body)) : marker + T.inkSoft(body);
       return new Text(txt, 1, 0);
     });
@@ -1131,7 +1132,11 @@ export class TimedThemeEditor extends Container {
   }
 
   _snapshot() {
-    return { enabled: this.working.enabled, bands: this.working.bands.map((b) => ({ ...b })) };
+    return {
+      enabled: this.working.enabled,
+      bands: this.working.bands.map((b) => ({ ...b })),
+      clock: this.clock,
+    };
   }
 
   _changed() {
@@ -1230,6 +1235,11 @@ export class TimedThemeEditor extends Container {
     }
     if (data === "p") {
       this._cyclePreset();
+      return;
+    }
+    if (data === "f") {
+      this.clock = this.clock === "12h" ? "24h" : "12h";
+      this._changed();
       return;
     }
     if (data === "t") {

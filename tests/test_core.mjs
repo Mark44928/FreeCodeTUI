@@ -1549,6 +1549,9 @@ for (const k of Object.keys(process.env)) {
   check("timed: presets well-formed", Object.values(timed.PRESETS).every((bs) => bs.length && bs.every((b) => b.hour >= 0 && b.hour <= 23 && valid(b.theme))));
   check("timed: DEFAULT_BANDS non-empty", timed.DEFAULT_BANDS.length >= 2);
   check("timed: hourLabel pads", timed.hourLabel(6) === "06:00");
+  check("timed: hourLabel 12h", timed.hourLabel(0, true) === "12:00 AM" && timed.hourLabel(13, true) === "1:00 PM" && timed.hourLabel(21, true) === "9:00 PM");
+  check("timed: normalizeClock defaults to 24h", timed.normalizeClock("12h") === "12h" && timed.normalizeClock("24h") === "24h" && timed.normalizeClock("x") === "24h");
+  check("timed: serialize/parse preserves clock", timed.parse(timed.serialize({ enabled: true, bands: SCHED, clock: "12h" })).clock === "12h");
 
   // Store sanitize: invalid-theme bands are dropped; an all-invalid set falls
   // back to the default schedule.
@@ -1564,6 +1567,10 @@ for (const k of Object.keys(process.env)) {
   store.saveConfig(cfg);
   re = store.loadConfig();
   check("timed: store falls back to defaults when no band survives", re.settings.timedThemes.bands.length >= 2);
+  cfg.settings.timedThemes = { enabled: true, bands: [{ hour: 6, theme: "paper" }], clock: "12h" };
+  store.saveConfig(cfg);
+  re = store.loadConfig();
+  check("timed: store preserves clock", re.settings.timedThemes.clock === "12h");
 
   // Editor component: keys mutate the working schedule; Enter saves, Esc cancels.
   let saved = null;
@@ -1591,6 +1598,19 @@ for (const k of Object.keys(process.env)) {
   });
   ed2.handleInput("\x1b"); // Esc -> cancel
   check("timed: editor Esc cancels", cancelled === true);
+  let savedClock = null;
+  const ed3 = new TimedThemeEditor({
+    bands: [{ hour: 6, theme: "paper" }],
+    enabled: true,
+    clock: "24h",
+    themeNames: THEME_NAMES,
+    onPreview: () => {},
+    onSave: (s) => { savedClock = s; },
+    onCancel: () => {},
+  });
+  ed3.handleInput("f"); // toggle 12h/24h
+  ed3.handleInput("\r"); // save
+  check("timed: editor f toggles clock format", !!savedClock && savedClock.clock === "12h");
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

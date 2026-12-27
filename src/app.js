@@ -2870,10 +2870,11 @@ export class App {
   // restores whatever was showing when the editor opened.
   timedThemeEditor(done) {
     const original = this.cfg.settings.theme;
-    const tt = this.cfg.settings.timedThemes || { enabled: false, bands: [] };
+    const tt = this.cfg.settings.timedThemes || { enabled: false, bands: [], clock: "24h" };
     return new TimedThemeEditor({
       bands: tt.bands,
       enabled: tt.enabled,
+      clock: tt.clock,
       themeNames: THEME_NAMES,
       onPreview: (sched) => {
         const t = timed.resolveTheme(sched.bands, new Date(), (x) => this._isThemeName(x));
@@ -2886,6 +2887,7 @@ export class App {
         this.cfg.settings.timedThemes = {
           enabled: !!sched.enabled,
           bands: timed.normalizeBands(sched.bands, (x) => this._isThemeName(x)),
+          clock: timed.normalizeClock(sched.clock),
         };
         store.saveConfig(this.cfg);
         this._timedLastKey = "";

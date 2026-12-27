@@ -77,7 +77,7 @@ Every mutating call asks first with a preview (command line or edit diff). `n`/`
 
 `Ctrl+T` opens a live-preview picker — arrowing through the list re-themes the whole UI instantly; `Enter` applies, `Esc` reverts. `mono-light` is the ported web stylesheet palette; the other 30 are terminal-native variants (gruvbox, catppuccin, tokyo-night, solarized, ayu, one-dark and friends). Powerline separators have their own styles (`flat`, `angled`, `round`, `slant`, `slant-alt`, `flame`, `pixel`) and an independently selectable right cap.
 
-**Timed themes** — `Ctrl+S` → **Timed themes** opens a schedule editor: switch auto themes on, drop in a preset (Day & night, Classic, Detailed) or hand-edit the bands — each a start hour and a theme — adding, removing and live-previewing them. The palette then follows the clock (dark at night, light in the morning); a manual pick holds until the next band.
+**Timed themes** — `Ctrl+S` → **Timed themes** opens a schedule editor: switch auto themes on, drop in a preset (Day & night, Classic, Detailed) or hand-edit the bands — each a start hour and a theme — adding, removing and live-previewing them (`f` flips band times between 12-hour and 24-hour). The palette then follows the clock (dark at night, light in the morning); a manual pick holds until the next band.
 
 ## Storage
 
