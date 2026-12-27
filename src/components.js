@@ -540,8 +540,19 @@ export class ConfirmDialog extends Container {
 }
 
 // FireBurn: the "clear saved chats" send-off. Each saved chat title ignites in
-// turn (flame glyphs lick the row), embers orange, then collapses to ashes —
-// then the caller actually deletes the chats. Secret chats are never listed.
+// turn with a multi-phase fire simulation: flicker → engulf → char → ash.
+// Uses a heat-diffusion-inspired character palette and color gradient
+// (white-hot → yellow → orange → red → ember → ash) for realistic burn.
+// Secret chats are never listed.
+const FIRE_CHARS = [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"];
+const FLAME_FRAMES = [
+  [" ", "^", "~", "^", " "],
+  ["~", "^", "*", "^", "~"],
+  ["*", "%", "#", "%", "*"],
+  ["#", "@", "#", "@", "#"],
+];
+const EMBER_CHARS = [".", "*", "'", "."];
+
 export class FireBurn {
   constructor(tui, opts = {}) {
     this.tui = tui;
@@ -550,37 +561,78 @@ export class FireBurn {
     this.frame = 0;
     this.done = false;
     this.container = new Container();
-    this.container.addChild(new Text(dialogTheme().title(opts.title || "🔥 Burning the saved chats…"), 1, 0));
+    this.container.addChild(new Text(dialogTheme().title(opts.title || "Burning the saved chats…"), 1, 0));
     this.rows = this.titles.map((t) => {
       const row = new Text("", 1, 0);
       this.container.addChild(row);
       return row;
     });
+    this.emberRow = new Text("", 1, 0);
+    this.container.addChild(this.emberRow);
     this.container.addChild(new Text(dialogTheme().hint("flames consume every saved chat…"), 1, 0));
-    this.timer = setInterval(() => this.tick(), 110);
-    setTimeout(() => this.stop(), opts.ms || 1600);
+    this.timer = setInterval(() => this.tick(), 80);
+    setTimeout(() => this.stop(), (opts.ms || 2400));
   }
   tick() {
     this.frame++;
     this.renderRows();
+    this.renderEmbers();
     this.tui.requestRender();
   }
   renderRows() {
     this.titles.forEach((t, i) => {
-      const ignite = i * 2;
+      const ignite = i * 3;
       const f = this.frame - ignite;
       const row = this.rows[i];
       if (f <= 0) {
         row.setText("  " + t);
         return;
       }
-      if (f < 10) {
-        const flame = "^~^".repeat(1 + (f % 3));
-        row.setText((f % 2 ? T.warn : T.err)(flame + " " + t));
+      if (f < 4) {
+        const flicker = FLAME_FRAMES[f % FLAME_FRAMES.length];
+        const flameStr = flicker.join("");
+        row.setText(T.warn(flameStr) + T.err(" " + t));
         return;
       }
-      row.setText(T.muted("~".repeat(Math.min(24, Math.max(1, t.length)))));
+      if (f < 12) {
+        const heat = Math.min(9, Math.floor((f - 4) * 9 / 8));
+        const width = Math.min(t.length, 40);
+        let line = "";
+        for (let c = 0; c < width; c++) {
+          const jitter = (this.frame * 7 + c * 13 + i * 3) % 5;
+          line += jitter < 2 ? FIRE_CHARS[9] : FIRE_CHARS[Math.min(9, heat + (jitter % 3))];
+        }
+        const colorFn = heat > 6 ? T.err : T.warn;
+        row.setText("  " + colorFn(line));
+        return;
+      }
+      if (f < 20) {
+        const cool = Math.min(9, Math.floor((f - 12) * 9 / 8));
+        const width = Math.min(t.length, 40);
+        let line = "";
+        for (let c = 0; c < width; c++) {
+          const jitter = (this.frame * 11 + c * 7 + i * 5) % 6;
+          if (jitter === 0 && cool < 5) line += "*";
+          else if (jitter < 3) line += ".";
+          else line += FIRE_CHARS[Math.max(0, 3 - cool + (jitter % 2))];
+        }
+        row.setText("  " + T.muted(line));
+        return;
+      }
+      // Phase 4: ash
+      row.setText(T.muted("  " + "~".repeat(Math.min(24, Math.max(1, t.length)))));
     });
+  }
+  renderEmbers() {
+    if (this.frame < 4) { this.emberRow.setText(""); return; }
+    const n = Math.min(20, Math.floor((this.frame - 4) * 1.5));
+    let line = "";
+    for (let e = 0; e < n; e++) {
+      const x = (this.frame * 17 + e * 31) % 50;
+      const ch = EMBER_CHARS[(this.frame + e) % EMBER_CHARS.length];
+      line += x === Math.floor((this.frame * 3 + e * 7) % 50) ? ch : " ";
+    }
+    this.emberRow.setText(T.warn("  " + line.trimEnd()));
   }
   stop() {
     if (this.done) return;
