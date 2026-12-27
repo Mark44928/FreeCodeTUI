@@ -46,6 +46,7 @@ import { TerminalSession, tmuxAvailable } from "./terminal.js";
 import { isSafeCommand } from "./safe-command.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
+import * as timed from "./timed-themes.js";
 import { SUGGESTION_POOL, rollSuggestions } from "./suggestions.js";
 import {
   T,
@@ -73,6 +74,7 @@ import {
   WelcomeView,
   InfoDialog,
   TerminalPane,
+  TimedThemeEditor,
 } from "./components.js";
 
 const FAILOVER_KINDS = new Set([
@@ -352,6 +354,12 @@ export class App {
     this.activeId = blank ? blank.id : "";
 
     applyTheme(this.cfg.settings.theme);
+    // Timed themes: apply the schedule now (before first paint) and start a
+    // low-frequency ticker so the theme keeps following the clock. The ticker
+    // is unref'd so a headless test process can still exit.
+    this._timedLastKey = "";
+    this._applyTimedBoot();
+    this._startTimedTicker();
     setIcons(this.cfg.settings.icons !== false);
     setPowerline(this.cfg.settings.powerline !== false);
     this.cfg.settings.powerlineStyle = setPowerlineStyle(this.cfg.settings.powerlineStyle || "angled");
@@ -1018,6 +1026,16 @@ export class App {
             onPick: (name) => done(name),
             onCancel: () => done(),
           }),
+      },
+      {
+        id: "timedThemes",
+        label: `${T.iconGap("clock", T.accent)}Timed themes`,
+        currentValue:
+          this.cfg.settings.timedThemes && this.cfg.settings.timedThemes.enabled
+            ? `on · ${this.cfg.settings.timedThemes.bands.length} bands`
+            : "off",
+        description: "Schedule themes by time of day — dark at night, light in the morning.",
+        submenu: (cur, done) => this.timedThemeEditor(done),
       },
       {
         id: "effort",
@@ -2804,6 +2822,86 @@ export class App {
     store.saveConfig(this.cfg);
     this.invalidateAll();
     this.notify(`Theme: ${name}`, "info", 1800);
+  }
+
+  // ── timed themes ────────────────────────────────────────────────────────
+  _isThemeName(t) {
+    return THEME_NAMES.includes(t);
+  }
+
+  // Apply the schedule's theme for "now". force=true always applies (boot /
+  // after a save); otherwise it applies only when the active band changed, so
+  // a manual theme pick survives until the next time boundary.
+  _applyTimedTheme(force = false) {
+    const tt = this.cfg.settings.timedThemes;
+    if (!tt || !tt.enabled) return;
+    const now = new Date();
+    const theme = timed.resolveTheme(tt.bands, now, (x) => this._isThemeName(x));
+    const key = timed.activeBandKey(tt.bands, now);
+    if (theme && (force || key !== this._timedLastKey)) {
+      this._timedLastKey = key;
+      applyTheme(theme);
+      this.invalidateAll();
+    }
+  }
+
+  // Boot-time apply: restyle before the first paint, so no invalidate needed.
+  _applyTimedBoot() {
+    const tt = this.cfg.settings.timedThemes;
+    if (!tt || !tt.enabled) return;
+    const now = new Date();
+    const theme = timed.resolveTheme(tt.bands, now, (x) => this._isThemeName(x));
+    if (theme) {
+      this._timedLastKey = timed.activeBandKey(tt.bands, now);
+      applyTheme(theme);
+    }
+  }
+
+  _startTimedTicker() {
+    if (this._timedTicker) return;
+    // 60s is ample for an hour-granular schedule; unref so headless tests exit.
+    const h = setInterval(() => this._applyTimedTheme(false), 60000);
+    if (h && typeof h.unref === "function") h.unref();
+    this._timedTicker = h;
+  }
+
+  // Settings → Timed themes: a live-preview schedule editor. Saving persists +
+  // (re)applies the schedule; disabling reverts to the manual theme; cancelling
+  // restores whatever was showing when the editor opened.
+  timedThemeEditor(done) {
+    const original = this.cfg.settings.theme;
+    const tt = this.cfg.settings.timedThemes || { enabled: false, bands: [] };
+    return new TimedThemeEditor({
+      bands: tt.bands,
+      enabled: tt.enabled,
+      themeNames: THEME_NAMES,
+      onPreview: (sched) => {
+        const t = timed.resolveTheme(sched.bands, new Date(), (x) => this._isThemeName(x));
+        if (t) {
+          applyTheme(t);
+          this.invalidateAll();
+        }
+      },
+      onSave: (sched) => {
+        this.cfg.settings.timedThemes = {
+          enabled: !!sched.enabled,
+          bands: timed.normalizeBands(sched.bands, (x) => this._isThemeName(x)),
+        };
+        store.saveConfig(this.cfg);
+        this._timedLastKey = "";
+        if (this.cfg.settings.timedThemes.enabled) this._applyTimedTheme(true);
+        else {
+          applyTheme(original);
+          this.invalidateAll();
+        }
+        done();
+      },
+      onCancel: () => {
+        applyTheme(original);
+        this.invalidateAll();
+        done();
+      },
+    });
   }
 
   // A theme chooser with LIVE PREVIEW: arrowing through the list re-themes the

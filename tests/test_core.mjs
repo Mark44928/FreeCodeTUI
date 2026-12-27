@@ -43,7 +43,8 @@ import { keyToTmux } from "../src/terminal.js";
 import { isSafeCommand } from "../src/safe-command.js";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App, matchesToolPattern } from "../src/app.js";
-import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane } from "../src/components.js";
+import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane, TimedThemeEditor } from "../src/components.js";
+import * as timed from "../src/timed-themes.js";
 import { highlightLines } from "../src/highlight.js";
 import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
 import { ICONS } from "../src/icons.js";
@@ -1519,6 +1520,77 @@ for (const k of Object.keys(process.env)) {
   check("taskLists: indented + alt bullets handled, plain lists untouched",
     transformTaskLists("  * [ ] nested\n1. not a task\n- plain") === "  * ☐ nested\n1. not a task\n- plain");
   check("taskLists: non-string input is safe", transformTaskLists(null) === "" && transformTaskLists(42) === "42");
+}
+// ── timed themes (schedule logic + store sanitize + editor) ─────────────────
+
+{
+  const atHour = (h) => new Date(2000, 0, 1, h, 0, 0);
+  const SCHED = [
+    { hour: 5, theme: "solar" },
+    { hour: 12, theme: "paper" },
+    { hour: 18, theme: "gruvbox" },
+    { hour: 21, theme: "midnight" },
+  ];
+  const valid = (t) => THEME_NAMES.includes(t);
+
+  check("timed: clampHour wraps", timed.clampHour(-1) === 23 && timed.clampHour(24) === 0);
+  check(
+    "timed: normalizeBands sorts + filters invalid themes",
+    timed.normalizeBands([{ hour: 21, theme: "midnight" }, { hour: 1, theme: "nope" }, { hour: 5, theme: "solar" }], valid).map((b) => b.theme).join() === "solar,midnight",
+  );
+  check("timed: normalizeBands caps at MAX_BANDS", timed.normalizeBands(Array.from({ length: 30 }, (_, i) => ({ hour: i % 24, theme: "paper" })), valid).length === timed.MAX_BANDS);
+  check("timed: resolve wraps before first band", timed.resolveTheme(SCHED, atHour(3)) === "midnight");
+  check("timed: resolve hits exact start hour", timed.resolveTheme(SCHED, atHour(12)) === "paper");
+  check("timed: resolve picks latest passed band", timed.resolveTheme(SCHED, atHour(20)) === "gruvbox");
+  check("timed: resolveTheme on empty is null", timed.resolveTheme([], atHour(2)) === null);
+  check("timed: activeBandKey changes across boundary", timed.activeBandKey(SCHED, atHour(17)) !== timed.activeBandKey(SCHED, atHour(18)));
+  check("timed: serialize/parse round-trips", timed.parse(timed.serialize({ enabled: true, bands: SCHED })).enabled === true);
+  check("timed: parse degrades on garbage", timed.parse("nope").enabled === false && timed.parse(null).bands.length === 0);
+  check("timed: presets well-formed", Object.values(timed.PRESETS).every((bs) => bs.length && bs.every((b) => b.hour >= 0 && b.hour <= 23 && valid(b.theme))));
+  check("timed: DEFAULT_BANDS non-empty", timed.DEFAULT_BANDS.length >= 2);
+  check("timed: hourLabel pads", timed.hourLabel(6) === "06:00");
+
+  // Store sanitize: invalid-theme bands are dropped; an all-invalid set falls
+  // back to the default schedule.
+  const cfg = store.loadConfig();
+  cfg.settings.timedThemes = { enabled: true, bands: [{ hour: 5, theme: "definitely-not-a-theme" }, { hour: 10, theme: "paper" }] };
+  store.saveConfig(cfg);
+  let re = store.loadConfig();
+  check(
+    "timed: store filters invalid-theme bands",
+    re.settings.timedThemes.enabled === true && re.settings.timedThemes.bands.length === 1 && re.settings.timedThemes.bands[0].theme === "paper",
+  );
+  cfg.settings.timedThemes = { enabled: false, bands: [{ hour: 5, theme: "bogus" }] };
+  store.saveConfig(cfg);
+  re = store.loadConfig();
+  check("timed: store falls back to defaults when no band survives", re.settings.timedThemes.bands.length >= 2);
+
+  // Editor component: keys mutate the working schedule; Enter saves, Esc cancels.
+  let saved = null;
+  let cancelled = false;
+  const ed = new TimedThemeEditor({
+    bands: [{ hour: 5, theme: "solar" }, { hour: 21, theme: "midnight" }],
+    enabled: false,
+    themeNames: THEME_NAMES,
+    onPreview: () => {},
+    onSave: (s) => { saved = s; },
+    onCancel: () => { cancelled = true; },
+  });
+  ed.handleInput("t"); // auto ON
+  ed.handleInput("a"); // add a band
+  ed.handleInput("\r"); // Enter -> save
+  check("timed: editor toggles auto + adds band + saves", !!saved && saved.enabled === true && saved.bands.length === 3);
+  check("timed: editor renders within width", ed.render(60).every((l) => visibleWidth(l) <= 60));
+  const ed2 = new TimedThemeEditor({
+    bands: [{ hour: 5, theme: "solar" }],
+    enabled: true,
+    themeNames: THEME_NAMES,
+    onPreview: () => {},
+    onSave: () => {},
+    onCancel: () => { cancelled = true; },
+  });
+  ed2.handleInput("\x1b"); // Esc -> cancel
+  check("timed: editor Esc cancels", cancelled === true);
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

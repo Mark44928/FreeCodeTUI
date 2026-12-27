@@ -17,6 +17,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { T, editorTheme, markdownTheme, selectListTheme } from "./theme.js";
 import { THEME_NAMES } from "./theme.js";
+import * as timed from "./timed-themes.js";
 import { keyToTmux } from "./terminal.js";
 
 // Reasoning blocks are collapsed after this many visible lines; longer
@@ -1054,5 +1055,186 @@ export class ChatSidebar {
     this.cachedWidth = width;
     this.cachedHeight = this.height;
     return out;
+  }
+}
+
+// TimedThemeEditor: a self-contained schedule editor for timed themes. The user
+// toggles auto themes, picks a preset, then hand-edits bands (start hour +
+// theme), adding/removing rows. Every edit calls onPreview with the working
+// schedule so the host can live-preview the resolved theme; Enter saves
+// (onSave) and Esc cancels (onCancel). Pure state + keys — no App coupling —
+// so it unit-tests without a terminal.
+export class TimedThemeEditor extends Container {
+  constructor(opts = {}) {
+    super();
+    this.opts = opts;
+    this.themeNames = opts.themeNames || THEME_NAMES;
+    this.working = {
+      enabled: !!opts.enabled,
+      bands: (opts.bands || []).map((b) => ({ hour: b.hour, theme: b.theme })),
+    };
+    this.sel = 0;
+    this.presetIdx = -1;
+    this._focused = false;
+    this.title = new Text(dialogTheme().title(T.iconGap("clock", T.accent) + "Timed themes"), 1, 0);
+    this.status = new Text("", 1, 0);
+    this.hint = new Text(
+      dialogTheme().hint(
+        opts.hint || "↑↓ band · ←→ theme · +- hour · a add · d del · p preset · t auto · Enter save · Esc back",
+      ),
+      1,
+      0,
+    );
+    this.bandTexts = [];
+    this.addChild(this.title);
+    this.addChild(this.status);
+    this.addChild(this.hint);
+    this._rebuild();
+  }
+
+  get focused() {
+    return this._focused;
+  }
+  set focused(v) {
+    this._focused = !!v;
+  }
+
+  _resolvedNow() {
+    return timed.resolveTheme(this.working.bands, new Date(), (t) => this.themeNames.includes(t));
+  }
+
+  _rebuild() {
+    for (const t of this.bandTexts) this.removeChild(t);
+    this.bandTexts = [];
+    this.working.bands.sort((a, b) => a.hour - b.hour);
+    if (this.sel >= this.working.bands.length) this.sel = Math.max(0, this.working.bands.length - 1);
+    if (this.sel < 0) this.sel = 0;
+
+    const now = this._resolvedNow();
+    this.status.setText(
+      this.working.enabled
+        ? T.ok("Auto themes: ON") + (now ? T.muted(`   now → ${now}`) : "")
+        : T.muted("Auto themes: off"),
+    );
+
+    const rows = this.working.bands.map((band, i) => {
+      const selected = i === this.sel;
+      const marker = selected ? T.accent("▸ ") : T.muted("  ");
+      const body = `${timed.hourLabel(band.hour)} → ${band.theme}`;
+      const txt = selected ? marker + T.bold(T.ink(body)) : marker + T.inkSoft(body);
+      return new Text(txt, 1, 0);
+    });
+    this.bandTexts = rows;
+    const hintIdx = this.children.indexOf(this.hint);
+    rows.forEach((r, k) => this.children.splice(hintIdx + k, 0, r));
+    this.invalidate();
+  }
+
+  _snapshot() {
+    return { enabled: this.working.enabled, bands: this.working.bands.map((b) => ({ ...b })) };
+  }
+
+  _changed() {
+    this._rebuild();
+    this.opts.onPreview?.(this._snapshot());
+  }
+
+  _cycleTheme(dir) {
+    const band = this.working.bands[this.sel];
+    if (!band) return;
+    const i = this.themeNames.indexOf(band.theme);
+    const next = ((i < 0 ? 0 : i) + dir + this.themeNames.length) % this.themeNames.length;
+    band.theme = this.themeNames[next];
+    this._changed();
+  }
+
+  _adjustHour(dir) {
+    const band = this.working.bands[this.sel];
+    if (!band) return;
+    band.hour = timed.clampHour(band.hour + dir);
+    this._changed();
+  }
+
+  _addBand() {
+    if (this.working.bands.length >= timed.MAX_BANDS) return;
+    const theme = this.working.bands[this.sel]?.theme || this.themeNames[0];
+    const nb = { hour: 12, theme };
+    this.working.bands.push(nb);
+    this.working.bands.sort((a, b) => a.hour - b.hour);
+    this.sel = this.working.bands.indexOf(nb);
+    this._changed();
+  }
+
+  _removeBand() {
+    if (this.working.bands.length <= 1) return;
+    this.working.bands.splice(this.sel, 1);
+    if (this.sel >= this.working.bands.length) this.sel = this.working.bands.length - 1;
+    this._changed();
+  }
+
+  _cyclePreset() {
+    const names = timed.PRESET_NAMES;
+    this.presetIdx = (this.presetIdx + 1) % names.length;
+    this.working.bands = timed.PRESETS[names[this.presetIdx]].map((b) => ({ ...b }));
+    this.sel = 0;
+    this._changed();
+  }
+
+  handleInput(data) {
+    const n = this.working.bands.length;
+    if (matchesKey(data, "escape")) {
+      this.opts.onCancel?.();
+      return;
+    }
+    if (matchesKey(data, "enter")) {
+      this.opts.onSave?.(this._snapshot());
+      return;
+    }
+    if (matchesKey(data, "up") || data === "k") {
+      if (n) {
+        this.sel = (this.sel - 1 + n) % n;
+        this._rebuild();
+      }
+      return;
+    }
+    if (matchesKey(data, "down") || data === "j") {
+      if (n) {
+        this.sel = (this.sel + 1) % n;
+        this._rebuild();
+      }
+      return;
+    }
+    if (matchesKey(data, "left") || data === "h") {
+      this._cycleTheme(-1);
+      return;
+    }
+    if (matchesKey(data, "right") || data === "l") {
+      this._cycleTheme(1);
+      return;
+    }
+    if (data === "-" || data === ",") {
+      this._adjustHour(-1);
+      return;
+    }
+    if (data === "+" || data === "=" || data === ".") {
+      this._adjustHour(1);
+      return;
+    }
+    if (data === "a") {
+      this._addBand();
+      return;
+    }
+    if (data === "d" || matchesKey(data, "delete")) {
+      this._removeBand();
+      return;
+    }
+    if (data === "p") {
+      this._cyclePreset();
+      return;
+    }
+    if (data === "t") {
+      this.working.enabled = !this.working.enabled;
+      this._changed();
+    }
   }
 }

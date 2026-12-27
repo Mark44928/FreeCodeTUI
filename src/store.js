@@ -6,6 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { THEME_NAMES } from "./theme.js";
+import { DEFAULT_BANDS, normalizeBands } from "./timed-themes.js";
 
 export function configDir() {
   return (
@@ -27,6 +29,9 @@ export const DEFAULT_CONFIG = {
   github: { token: "", readonly: true },
   settings: {
     theme: "midnight",
+    // Timed themes: an opt-in schedule that re-themes by time of day. Bands are
+    // { hour: 0-23, theme }; sanitized against THEME_NAMES on load.
+    timedThemes: { enabled: false, bands: DEFAULT_BANDS },
     showBanner: true,
     showReasoning: true,
     showPaid: false,
@@ -142,6 +147,16 @@ export function normalizeGeneration(raw) {
   return g;
 }
 
+// Validate a persisted timedThemes blob: keep only bands whose theme still
+// exists, and fall back to the default schedule when none survive.
+function normalizeTimedThemes(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const valid = (t) => THEME_NAMES.includes(t);
+  let bands = normalizeBands(src.bands, valid);
+  if (!bands.length) bands = normalizeBands(DEFAULT_BANDS, valid);
+  return { enabled: src.enabled === true, bands };
+}
+
 export function loadConfig() {
   const saved = readJson(configFile());
   const cfg = structuredClone(DEFAULT_CONFIG);
@@ -165,6 +180,8 @@ export function loadConfig() {
       }
       // generation is an object, so the generic loop copies it raw; re-coerce.
       cfg.settings.generation = normalizeGeneration(cfg.settings.generation);
+      // timedThemes is an object too; re-validate bands against live themes.
+      cfg.settings.timedThemes = normalizeTimedThemes(cfg.settings.timedThemes);
       // 2048 was the old hard default; 0 now means auto (model's own limit).
       // 2048 is no longer a selectable value, so this migration is unambiguous.
       if (cfg.settings.maxTokens === 2048) cfg.settings.maxTokens = 0;
