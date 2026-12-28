@@ -228,6 +228,22 @@ export const GATEWAYS = {
     isFree: (m) => m._sandbaseFree === true,
     label: (m) => String(m.id || ""),
   },
+  cloudflare: {
+    id: "cloudflare",
+    name: "Cloudflare Workers AI",
+    base: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1",
+    needsAccount: true,
+    modelsPath: "/models",
+    catalogKind: "cloudflare",
+    catalogUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/models/search?per_page=100",
+    browserOk: false,
+    keyed: true,
+    reasoningParams: false,
+    keyUrl: "https://dash.cloudflare.com/profile/api-tokens",
+    note: "Your account ID:token \u00b7 free neurons daily \u00b7 direct",
+    isFree: (m) => m._cfFree === true,
+    label: (m) => String(m.id || ""),
+  },
   blockrun: {
     id: "blockrun",
     name: "BlockRun Free",
@@ -306,7 +322,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "nvidia", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "nvidia", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -332,6 +348,21 @@ export function proxyUrl(prefix, target) {
   return p + target;
 }
 
+// Cloudflare Workers AI keys are "<account_id>:<api_token>": the account id
+// lives in the request path, the token in the Authorization header.
+export function cfCreds(key) {
+  const raw = String(key || "").trim();
+  const i = raw.indexOf(":");
+  if (i < 1) return { account: "", token: raw };
+  return { account: raw.slice(0, i).trim(), token: raw.slice(i + 1).trim() };
+}
+
+export function gatewayBase(gw, key) {
+  const b = String((gw && gw.base) || "");
+  if (!b.includes("{account}")) return b;
+  return b.replace("{account}", encodeURIComponent(cfCreds(key).account));
+}
+
 export function gatewayHeaders(gw, key) {
   // Custom (OpenAI-compatible) endpoints may need a key even though the
   // gateway itself is not "keyed" — send it when one is set so llama.cpp
@@ -344,6 +375,10 @@ export function gatewayHeaders(gw, key) {
   if (gw.keyed) {
     const k = (typeof key === "string" ? key : "").trim();
     if (!k) return {};
+    if (gw.needsAccount) {
+      const c = cfCreds(k);
+      return c.account && c.token ? { Authorization: "Bearer " + c.token } : {};
+    }
     if (gw.id === "google") return { Authorization: "Bearer " + k, "x-goog-api-key": k };
     return { Authorization: "Bearer " + k };
   }
@@ -352,7 +387,11 @@ export function gatewayHeaders(gw, key) {
 }
 
 export function needsKey(gw, key) {
-  return !!(gw && gw.keyed && !gw.optionalKey && !(typeof key === "string" ? key.trim() : ""));
+  if (!gw || !gw.keyed || gw.optionalKey) return false;
+  const k = typeof key === "string" ? key.trim() : "";
+  if (!k) return true;
+  if (gw.needsAccount) return !cfCreds(k).account;
+  return false;
 }
 
 export function ctxLimit(m) {

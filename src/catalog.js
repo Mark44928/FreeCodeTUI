@@ -131,6 +131,32 @@ export function mapSandbaseCatalog(rows) {
     }));
 }
 
+// Cloudflare Workers AI: Text Generation task only (no image/embedding/TTS
+// rows) and the paid-plan-only ids excluded per the Workers AI pricing page.
+const CF_PAID_ONLY = /^@cf\/(moonshotai\/kimi-k2\.[67]|zai-org\/glm-5\.[23]|deepseek-ai\/deepseek-v4(\.1)?-(flash|pro)|thinkingmachines\/inkling-2-small)/;
+
+function cfProp(m, id) {
+  const hit = (Array.isArray(m.properties) ? m.properties : []).find((p) => p && p.property_id === id);
+  return hit ? hit.value : undefined;
+}
+
+export function mapCloudflareCatalog(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((m) => m && m.task && m.task.name === "Text Generation" && !m.deprecated)
+    .map((m) => ({ m, id: String(m.name || m.id || "") }))
+    .filter(({ id }) => id && !CF_PAID_ONLY.test(id))
+    .map(({ m, id }) => ({
+      id,
+      limit: { context: Number(cfProp(m, "context_window")) || 0 },
+      supported_parameters: [
+        ...(String(cfProp(m, "function_calling")) === "true" ? ["tools"] : []),
+        ...(cfProp(m, "reasoning_effort") || String(cfProp(m, "reasoning")) === "true" ? ["reasoning"] : []),
+      ],
+      capabilities: { vision: String(cfProp(m, "vision")) === "true" },
+      _cfFree: true,
+    }));
+}
+
 export function synthesizeDerivedRows(gw, rows, index) {
   if (!derivedGateways.has(gw.id) || !index) return rows;
   const have = new Set(rows.map((m) => String(m.id || "").replace(/^models\//, "")));
@@ -274,6 +300,17 @@ async function fetchGatewayRows(gw, key, force, gateCache, custom) {
     if (!catRes.ok) throw new Error("HTTP " + catRes.status);
     const cat = await catRes.json();
     const rows = mapSandbaseCatalog(Array.isArray(cat.models) ? cat.models : []);
+    gateCache[gw.id] = { at: Date.now(), rows };
+    return { rows, stale: null };
+  }
+
+  if (gw.id === "cloudflare") {
+    const acct = core.cfCreds(key).account;
+    const u = gw.catalogUrl.replace("{account}", encodeURIComponent(acct));
+    const res = await fetchWithTimeout(u, { headers: core.gatewayHeaders(gw, key) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const rows = mapCloudflareCatalog(Array.isArray(data.result) ? data.result : Array.isArray(data.data) ? data.data : []);
     gateCache[gw.id] = { at: Date.now(), rows };
     return { rows, stale: null };
   }

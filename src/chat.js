@@ -427,7 +427,8 @@ export async function streamChat(opts) {
         let lastProxyErr = null;
         res = null;
         for (const px of proxyList) {
-          const chatUrl = px ? core.proxyUrl(px, gateway.base + "/chat/completions") : gateway.base + "/chat/completions";
+          const gwBase = core.gatewayBase ? core.gatewayBase(gateway, apiKey) : gateway.base;
+          const chatUrl = px ? core.proxyUrl(px, gwBase + "/chat/completions") : gwBase + "/chat/completions";
           try {
             res = await fetch(chatUrl, {
               method: "POST",

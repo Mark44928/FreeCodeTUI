@@ -4,6 +4,17 @@ All notable changes to FreeCode TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-27 — "Overhaul"
+
+### Added
+- In-session find (`Ctrl+F` / `/find`) over the current session's messages,
+  with a read-only `MessagePeek` overlay to view matches.
+- `/copy [last|user|N]` and palette actions to copy a message to the system
+  clipboard (Termux, macOS, Wayland, X11 helpers, in that order).
+- Prompt history: Up/Down in the composer recalls previously sent prompts.
+- Cloudflare Workers AI gateway (keyed `account_id:token`, free Text
+  Generation models only).
+
 ## [0.1.0] - 2026-12-24
 
 First release — FreeChat's coding sibling.

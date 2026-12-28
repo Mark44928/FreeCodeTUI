@@ -1,6 +1,6 @@
 {
   "name": "freecode-tui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "FreeCode TUI — FreeChat's coding sibling: a terminal AI coding agent with free gateways and direct providers.",

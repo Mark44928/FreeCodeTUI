@@ -42,8 +42,8 @@ import { listFileChanges, rewindLastChange } from "../src/code-tools.js";
 import { keyToTmux } from "../src/terminal.js";
 import { isSafeCommand } from "../src/safe-command.js";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
-import { fmtK, exportChatJson, App, matchesToolPattern } from "../src/app.js";
-import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane, TimedThemeEditor } from "../src/components.js";
+import { fmtK, exportChatJson, App, matchesToolPattern, selectMessageForCopy, copyTextToClipboard } from "../src/app.js";
+import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, InfoDialog, TerminalPane, TimedThemeEditor, MessagePeek } from "../src/components.js";
 import * as timed from "../src/timed-themes.js";
 import { highlightLines } from "../src/highlight.js";
 import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
@@ -199,6 +199,19 @@ check(
   "sandbase snapshot filtered to free llm chat rows",
   sbRows.length === 2 && sbRows.every((m) => m._sandbaseFree === true) &&
     sbRows[0].capabilities.vision === true && sbRows[1].supported_parameters.includes("tools")
+);
+
+check("cloudflare gateway keyed + account in base, no relays", core.GATEWAYS.cloudflare && core.GATEWAY_ORDER.includes("cloudflare") && core.GATEWAYS.cloudflare.keyed === true && core.GATEWAYS.cloudflare.needsAccount === true && !core.GATEWAYS.cloudflare.proxyGets && !core.GATEWAYS.cloudflare.proxyPosts && core.gatewayBase(core.GATEWAYS.cloudflare, "acct123:tok456") === "https://api.cloudflare.com/client/v4/accounts/acct123/ai/v1" && core.gatewayHeaders(core.GATEWAYS.cloudflare, "acct123:tok456").Authorization === "Bearer tok456" && core.needsKey(core.GATEWAYS.cloudflare, "tokonly") === true && core.needsKey(core.GATEWAYS.cloudflare, "acct123:tok456") === false);
+
+const cfRows = catalog.mapCloudflareCatalog([
+  { name: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", task: { name: "Text Generation" }, properties: [{ property_id: "context_window", value: "131072" }, { property_id: "function_calling", value: "true" }, { property_id: "vision", value: "false" }] },
+  { name: "@cf/black-forest-labs/flux-1-schnell", task: { name: "Text-to-Image" }, properties: [] },
+  { name: "@cf/baai/bge-large-en-v1.5", task: { name: "Text Embeddings" }, properties: [] },
+  { name: "@cf/moonshotai/kimi-k2.6", task: { name: "Text Generation" }, properties: [] },
+]);
+check(
+  "cloudflare catalog keeps free text-generation chat rows only",
+  cfRows.length === 1 && cfRows[0].id === "@cf/meta/llama-3.3-70b-instruct-fp8-fast" && cfRows[0]._cfFree === true && cfRows[0].limit.context === 131072 && cfRows[0].supported_parameters.includes("tools") && cfRows[0].capabilities.vision === false
 );
 
 const policyModels = [
@@ -1611,6 +1624,27 @@ for (const k of Object.keys(process.env)) {
   ed3.handleInput("f"); // toggle 12h/24h
   ed3.handleInput("\r"); // save
   check("timed: editor f toggles clock format", !!savedClock && savedClock.clock === "12h");
+}
+// Overhaul: copy helpers, in-session find peek, help text
+{
+  const msgs = [
+    { role: "user", content: "fix the bug", ts: 1 },
+    { role: "assistant", content: "done", ts: 2 },
+    { role: "user", content: "thanks", ts: 3 },
+  ];
+  check("copy: default selects latest assistant", selectMessageForCopy(msgs, "")?.content === "done");
+  check("copy: user selects latest user turn", selectMessageForCopy(msgs, "user")?.content === "thanks");
+  check("copy: numeric counts from end", selectMessageForCopy(msgs, "1")?.content === "thanks" && selectMessageForCopy(msgs, "2")?.content === "done");
+  check("copy: empty session returns null", selectMessageForCopy([], "") === null);
+  check("copy: clipboard refuses empty text", copyTextToClipboard("") === false);
+  let closed = false;
+  const peek = new MessagePeek({ role: "assistant", content: "Peek **body**", ts: Date.now() }, () => { closed = true; });
+  const lines = peek.render(64);
+  check("peek: renders content within width", lines.join("\n").includes("Peek") && lines.every((l) => visibleWidth(l) <= 64));
+  peek.handleInput("\x1b");
+  check("peek: Esc closes", closed === true);
+  const helpText = new HelpDialog(() => {}).render(96).join("\n");
+  check("help: lists Ctrl+F find and /copy", helpText.includes("Ctrl+F") && helpText.includes("/copy"));
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

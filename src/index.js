@@ -5,7 +5,7 @@ import * as core from "./core.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 const HELP = `FreeCode TUI ${VERSION} — FreeChat's coding sibling in the terminal,
 with direct-only providers: NVIDIA NIM, SambaNova and any custom OpenAI-compatible endpoint.
