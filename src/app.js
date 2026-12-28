@@ -90,6 +90,31 @@ const EXIT_ART = [
   "| _| '_/ -_) -_) (__/ _ \\/ _` / -_)| | | |_| || | ",
   "|_||_| \\___\\___|\\___\\___/\\__,_\\___||_|  \\___/|___|",
 ];
+const GOODBYE_MESSAGES = [
+  "See ya later.",
+  "You look great.",
+  "Have a gorgeous time.",
+  "Get some rest.",
+  "Come back soon.",
+  "You worked handsomely.",
+  "Time for a snack.",
+  "Who’s hungry?",
+  "That was fun.",
+  "Take care of yourself.",
+  "Remember to hydrate.",
+  "Nice work.",
+  "You’re a sensation.",
+  "It’s tea time.",
+  "May your builds stay green.",
+  "Go touch some grass.",
+  "The repo will still be here when you get back.",
+  "See you at breakfast?",
+];
+const pickGoodbye = () => {
+  const hour = new Date().getHours();
+  if (hour >= 21 || hour < 5) return "Good night coding! rest well.";
+  return GOODBYE_MESSAGES[Math.floor(Math.random() * GOODBYE_MESSAGES.length)];
+};
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const IMAGE_MIME = {
   ".png": "image/png",
@@ -2022,7 +2047,7 @@ export class App {
     const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
     const session = this.sessionTurns ? `${this.sessionTurns} message${this.sessionTurns === 1 ? "" : "s"} in ${mins}m` : `${mins}m`;
     const art = EXIT_ART.map((l) => T.accent(l)).join("\n");
-    process.stdout.write(`\n${art}\n\nGoodbye!  ${session} · ${chats} — reopen and press Ctrl+L to continue.\n`);
+    process.stdout.write(`\n${art}\n\n${pickGoodbye()}  ${session} · ${chats} — reopen and press Ctrl+L to continue.\n`);
     process.exit(0);
   }
 
