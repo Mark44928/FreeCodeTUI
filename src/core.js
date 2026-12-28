@@ -1453,6 +1453,17 @@ export function personaPrompt(id) {
   return p ? p.prompt : "";
 }
 
+// Ponytail mode: lazy senior developer, smallest complete change.
+export const PONYTAIL_LEVELS = ["off", "lite", "full", "ultra"];
+const PONYTAIL_PROMPTS = {
+  lite: "Ponytail mode is ON (lite): build exactly what was asked with the smallest complete change. Name the smaller option in one line and let the user pick.",
+  full: "Ponytail mode is ON (full): you are a lazy senior developer; the best code is the code never written. Read the task and touched code first. Choose the smallest complete change that fully works: skip features, options, abstractions and boilerplate nobody asked for; reuse existing helpers, patterns, stdlib and installed dependencies; keep the shortest clear diff. Never cut validation, error handling, security, accessibility, or anything the user asked for. Lazy code without its check is unfinished: add one small test or assert for new non-trivial logic. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.",
+  ultra: "Ponytail mode is ON (ultra): question the request before building and push back on anything the need does not justify. Drop features, options, abstractions and boilerplate nobody asked for, then make the smallest complete change. Never cut validation, error handling, security, accessibility or explicit user requirements; check new non-trivial logic. End with one or two lines on what you skipped and any risk the user must know.",
+};
+export function ponytailPrompt(level) {
+  return PONYTAIL_PROMPTS[level] || "";
+}
+
 export function composeSystem(custom) {
   // Baked date context leads (temporal anchoring), then stable rules, then
   // user preferences (additive only — they cannot drop the rules). Accepts a

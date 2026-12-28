@@ -110,6 +110,7 @@ const SLASH_COMMANDS = [
   { name: "detach", description: "Drop staged attachments" },
   { name: "effort", description: "Set reasoning effort: /effort <level|auto>" },
   { name: "persona", description: "Set the system-prompt persona: /persona <id>" },
+  { name: "ponytail", description: "Lazy senior dev mode: /ponytail off|lite|full|ultra" },
   { name: "export", description: "Export this session: /export md|json|txt [path]" },
   { name: "import", description: "Import a session export: /import <path>" },
   { name: "fork", description: "Duplicate this session" },
@@ -1177,6 +1178,13 @@ export class App {
         submenu: (cur, done) => this.generationSettings(done),
       },
       {
+        id: "ponytail",
+        label: `${T.iconGap("tools", T.accent)}Ponytail mode`,
+        currentValue: this.cfg.settings.ponytail || "full",
+        values: core.PONYTAIL_LEVELS,
+        description: "Lazy senior developer: smallest complete change, no unrequested features.",
+      },
+      {
         id: "persona",
         label: `${T.iconGap("user", T.accent)}Persona`,
         currentValue: this.cfg.settings.persona || "default",
@@ -1542,6 +1550,10 @@ export class App {
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
+        store.saveConfig(this.cfg);
+        break;
+      case "ponytail":
+        this.cfg.settings.ponytail = core.PONYTAIL_LEVELS.includes(value) ? value : "full";
         store.saveConfig(this.cfg);
         break;
       case "persona":
@@ -2398,6 +2410,21 @@ export class App {
       case "settings":
         this.openSettings();
         return true;
+      case "ponytail": {
+        const arg = rest.toLowerCase();
+        if (!arg) {
+          this.notify(`Ponytail: ${this.cfg.settings.ponytail || "full"} · ${core.PONYTAIL_LEVELS.join(", ")}`, "info", 5000);
+          return true;
+        }
+        if (!core.PONYTAIL_LEVELS.includes(arg)) {
+          this.notify(`Unknown Ponytail level "${rest}". Options: ${core.PONYTAIL_LEVELS.join(", ")}`, "warn", 5000);
+          return true;
+        }
+        this.cfg.settings.ponytail = arg;
+        store.saveConfig(this.cfg);
+        this.notify(`Ponytail: ${arg}`, "ok", 2000);
+        return true;
+      }
       case "persona": {
         const arg = rest.toLowerCase();
         if (!arg) {
@@ -3567,6 +3594,7 @@ export class App {
           {
             role: "system",
             content: core.composeSystem([
+              core.ponytailPrompt(this.cfg.settings.ponytail),
               core.personaPrompt(this.cfg.settings.persona),
               this.cfg.settings.customInstructions,
               chat.custom || "",

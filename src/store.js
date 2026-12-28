@@ -55,6 +55,8 @@ export const DEFAULT_CONFIG = {
     maxTokens: 0,
     customInstructions: "",
     persona: "default",
+    // Ponytail: lazy-senior-dev mode (off | lite | full | ultra).
+    ponytail: "full",
     // Granular permission rules (Claude Code-style allow/deny). Deny wins over
     // allow. Empty = no restriction beyond the built-in modes (plan/autoEdits/
     // yolo/safeCommands). Patterns support leading "*" suffix/prefix wildcards.
