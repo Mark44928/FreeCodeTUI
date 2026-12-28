@@ -65,7 +65,7 @@ export const GATEWAYS = {
     keyed: true,
     keyUrl: "https://tokenharbor.ai/dashboard/api-keys",
     note: "Your Token Harbor key · free models end in :free",
-    isFree: (m) => /:free$/i.test(String(m.id || "")),
+    isFree: (m) => /:free$/i.test(String(m.id || "")) || m.free === true || m.is_free === true,
     label: (m) => String(m.id || ""),
   },
 

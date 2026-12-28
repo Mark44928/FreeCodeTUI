@@ -337,6 +337,21 @@ async function fetchGatewayRows(gw, key, force, gateCache, custom) {
   });
   if (!res.ok) throw new Error("HTTP " + res.status);
   let rows = normRows(await res.json());
+  if (gw.id === "tokenharbor") {
+    try {
+      const fr = await fetchWithTimeout("https://tokenharbor.ai/api/cli/free-tier", {
+        headers: core.gatewayHeaders(gw, key),
+      });
+      if (fr.ok) {
+        const fd = await fr.json();
+        const ids = Array.isArray(fd.models) ? fd.models : [];
+        for (const id of ids) {
+          const sid = String(id || "");
+          if (sid && !rows.some((m) => String((m && m.id) || "") === sid)) rows.push({ id: sid });
+        }
+      }
+    } catch { /* keep the /models catalog */ }
+  }
   gateCache[gw.id] = { at: Date.now(), rows };
 
   // MegaNova: the authenticated per-user limits say which free-tagged rows
