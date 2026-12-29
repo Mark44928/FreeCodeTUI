@@ -4,7 +4,7 @@ All notable changes to FreeCode TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - 2026-12-27 — "Overhaul"
+## [0.2.0] - 2026-12-27 ("Overhaul")
 
 ### Added
 - In-session find (`Ctrl+F` / `/find`) over the current session's messages,
@@ -17,7 +17,7 @@ All notable changes to FreeCode TUI are documented here. The format is based on
 
 ## [0.1.0] - 2026-12-24
 
-First release — FreeChat's coding sibling.
+First release.
 
 ### Added
 
@@ -35,15 +35,16 @@ First release — FreeChat's coding sibling.
   edits, YOLO (all auto-approved, header badge). Safe read-only commands
   auto-run by default through a conservative allowlist; everything else asks
   first. `/safe on|off` and a settings row control it.
-- Coding-first tool set: read/list/search/edit/write/git/`todo_write`, `run_command`,
+- Coding tool set: read/list/search/edit/write/git/`todo_write`, `run_command`,
   `web_search`, `fetch_url`. General FreeChat chat tools are exported separately
-  (`GENERAL_TOOLS`) and are not given to the coding agent.
+  (`GENERAL_TOOLS`) and are left out of the coding agent's tool list.
 - Visible agent activity: each tool call is a transcript card with status,
   duration and a one-line result; `todo_write` renders a live plan checklist
   above the answer.
-- Coding-first UX: welcome screen shows workspace/git/test/rules, status bar
-  shows mode chips plus live activity and elapsed time, palette is reordered
-  around coding actions, and user-facing language says sessions instead of chats.
+- Coding-oriented screen: the welcome screen shows workspace/git/test/rules, the
+  status bar shows mode chips plus live activity and elapsed time, the palette is
+  reordered around coding actions, and user-facing language says sessions rather
+  than chats.
 - Workspace commands: `/pwd`, `/cd`, `/status`, `/diff`, `/plan`,
   `/autoedit`, `/yolo`; git branch + dirty marker in the header.
 - Context/memory: `@path` attaches workspace files, `/remember` appends
