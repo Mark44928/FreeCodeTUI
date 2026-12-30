@@ -37,6 +37,8 @@ import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
 import * as customMcp from "../src/custom-mcp.js";
 import { setApprovalHook } from "../src/approval.js";
+import { ReplSession, parseReplInput, runRepl, matchesToolPattern as replMatchesToolPattern } from "../src/repl.js";
+import { PassThrough } from "node:stream";
 import * as workspace from "../src/workspace.js";
 import { listFileChanges, rewindLastChange } from "../src/code-tools.js";
 import { keyToTmux } from "../src/terminal.js";
@@ -1645,6 +1647,141 @@ for (const k of Object.keys(process.env)) {
   check("peek: Esc closes", closed === true);
   const helpText = new HelpDialog(() => {}).render(96).join("\n");
   check("help: lists Ctrl+F find and /copy", helpText.includes("Ctrl+F") && helpText.includes("/copy"));
+}
+// ── REPL mode ─────────────────────────────────────────────────────────────
+{
+  check("repl: parser splits commands, prompts and blanks",
+    parseReplInput("  /model kilo/x  ").type === "command" &&
+    parseReplInput("/model kilo/x").name === "model" &&
+    parseReplInput("/model kilo/x").args === "kilo/x" &&
+    parseReplInput("hello there").type === "prompt" &&
+    parseReplInput("   ").type === "empty");
+  check("repl: tool pattern matching mirrors the app",
+    replMatchesToolPattern("read_file", ["read_*"]) && replMatchesToolPattern("run_command", ["*_command"]) && !replMatchesToolPattern("edit_file", ["read_*"]));
+  check("repl: --repl is documented in the CLI help", fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8").includes("--repl"));
+
+  const replTmp = fs.mkdtempSync(path.join(os.tmpdir(), "freecode-repl-"));
+  const prevCfg = process.env.FREECODE_TUI_CONFIG;
+  const prevData = process.env.FREECODE_TUI_DATA;
+  process.env.FREECODE_TUI_CONFIG = path.join(replTmp, "config");
+  process.env.FREECODE_TUI_DATA = path.join(replTmp, "data");
+  try {
+    const fakeModels = [
+      { gate: "kilo", id: "k/free", free: true, caps: ["tools"], ctx: 1000, label: "k/free", reasoningOptions: ["low", "high"] },
+      { gate: "kilo", id: "k/other", free: true, caps: [], ctx: 2000, label: "k/other" },
+    ];
+    let out = "";
+    let lastReq = null;
+    const fakeStream = async (req) => {
+      lastReq = req;
+      req.onToken("Hi ");
+      req.onToken("coder");
+      return { text: "Hi coder", model: "k/free" };
+    };
+    const session = new ReplSession({
+      models: fakeModels,
+      streamChat: fakeStream,
+      write: (s) => { out += String(s); },
+    });
+    await session.init();
+    check("repl: init selects a usable model and starts a saved session",
+      session.model === "k/free" && !!session.chat && store.loadChats().chats.some((c) => c.id === session.chat.id));
+    await session.handleLine("fix the bug");
+    check("repl: streams the reply through the shared coding pipeline",
+      out.includes("assistant> Hi coder") && lastReq.model === "k/free" &&
+      lastReq.messages[0].role === "system" && lastReq.messages[0].content.includes(workspace.workspaceRoot()) &&
+      lastReq.messages.at(-1).content === "fix the bug" && Array.isArray(lastReq.tools) &&
+      lastReq.tools.some((t) => t.function.name === "edit_file"));
+    const saved = store.loadChats().chats.find((c) => c.id === session.chat.id);
+    check("repl: persists user + assistant turns with an auto title",
+      saved?.title === "fix the bug" && saved.messages.length === 2 && saved.messages[1].content === "Hi coder");
+
+    out = "";
+    await session.handleLine("/models");
+    check("repl: /models lists visible models", out.includes("kilo/k/free") && out.includes("kilo/k/other"));
+    await session.handleLine("/model 2");
+    check("repl: /model <n> switches the active model", session.model === "k/other" && session.cfg.settings.model === "k/other");
+    await session.handleLine("/effort low");
+    check("repl: /effort validates and saves effort", session.effort === "low" && session.cfg.settings.effort === "low");
+    out = "";
+    await session.handleLine("/key google test-key");
+    check("repl: /key saves without echoing the key", store.loadConfig().keys.google === "test-key" && !out.includes("test-key"));
+    await session.handleLine("/key google -");
+    check("repl: /key - clears the saved key", !store.loadConfig().keys.google);
+    await session.handleLine("/plan on");
+    out = "";
+    await session.handleLine("/tools");
+    check("repl: /plan hides mutating tools from /tools", session.cfg.settings.plan === true && !out.includes("edit_file") && out.includes("read_file"));
+    await session.handleLine("/plan off");
+    await session.handleLine("/new");
+    const activeNew = session.chat.id;
+    await session.handleLine("/chats");
+    await session.handleLine("/switch 2");
+    check("repl: /new + /chats + /switch move between saved sessions", activeNew !== session.chat.id && session.chat.messages.length === 2);
+    out = "";
+    await session.handleLine("/pwd");
+    check("repl: /pwd reports the workspace root", out.includes(workspace.workspaceRoot()));
+
+    // Approval gate: mutations ask, safe reads auto-run, plan/yolo override.
+    let asked = [];
+    const gate = new ReplSession({
+      models: fakeModels,
+      streamChat: fakeStream,
+      write: () => {},
+      confirm: async (q) => { asked.push(q); return true; },
+    });
+    await gate.init();
+    check("repl: ask-before-mutation shows the write path", (await gate.approveTool({ kind: "write", path: "src/a.js" })) === true && asked.at(-1).includes("src/a.js"));
+    const beforeSafe = asked.length;
+    check("repl: safe commands auto-run without asking", (await gate.approveTool({ kind: "command", command: "ls", cwd: workRoot })) === true && asked.length === beforeSafe);
+    check("repl: unsafe commands ask", (await gate.approveTool({ kind: "command", command: "rm -rf build", cwd: workRoot })) === true && asked.length === beforeSafe + 1);
+    gate.cfg.settings.plan = true;
+    check("repl: plan mode refuses edits and commands", (await gate.approveTool({ kind: "write", path: "a" })) === false && (await gate.approveTool({ kind: "command", command: "rm x", cwd: workRoot })) === false);
+    gate.cfg.settings.yolo = true;
+    check("repl: yolo auto-approves everything", (await gate.approveTool({ kind: "write", path: "a" })) === true);
+
+    // The line-based approval path (no injected confirm): answer arrives on stdin.
+    let promptOut = "";
+    const askSess = new ReplSession({ models: fakeModels, streamChat: fakeStream, write: (s) => { promptOut += String(s); } });
+    await askSess.init();
+    askSess._askOpen = true;
+    const pending = askSess.approveTool({ kind: "command", command: "npm test", cwd: workRoot });
+    check("repl: line approval prints a prompt", promptOut.includes("npm test") && promptOut.includes("[y/N]"));
+    check("repl: next line resolves approval", askSess.provideAnswer("y") === true && (await pending) === true);
+
+    // Failed reply leaves an actionable failed turn and the next prompt recovers.
+    let failOut = "";
+    let calls = 0;
+    const failingStream = async (req) => {
+      calls += 1;
+      if (calls === 1) throw new chatApi.ChatError("rate limited", { kind: "rate", status: 429 });
+      req.onToken("recovered");
+      return { text: "recovered" };
+    };
+    const s2 = new ReplSession({ models: fakeModels, streamChat: failingStream, write: (s) => { failOut += String(s); } });
+    await s2.init();
+    await s2.handleLine("first try");
+    check("repl: a failed stream reports the error and persists a failed turn",
+      failOut.includes("Error: rate limited") && s2.chat.messages.at(-1).failed === true);
+    await s2.handleLine("second try");
+    check("repl: the next prompt recovers after a failed turn", s2.chat.messages.at(-1).content === "recovered" && !s2.chat.messages.at(-1).failed);
+
+    // runRepl wiring over plain streams.
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    let piped = "";
+    stdout.on("data", (d) => { piped += d.toString(); });
+    const running = runRepl({ models: fakeModels, stdin, stdout, stderr: stdout });
+    stdin.write("/pwd\n/exit\n");
+    stdin.end();
+    await running;
+    check("repl: runRepl reads plain streams and exits cleanly", piped.includes("FreeCode TUI REPL") && piped.includes("Bye.") && piped.includes("Workspace:"));
+  } finally {
+    process.env.FREECODE_TUI_CONFIG = prevCfg;
+    process.env.FREECODE_TUI_DATA = prevData;
+    workspace.setWorkspaceRoot(workRoot);
+    fs.rmSync(replTmp, { recursive: true, force: true });
+  }
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

@@ -1,6 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/env node
 import process from "node:process";
 import { App } from "./app.js";
+import { runRepl } from "./repl.js";
 import * as core from "./core.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
@@ -12,6 +13,7 @@ with direct-only providers: NVIDIA NIM, SambaNova and any custom OpenAI-compatib
 
 Usage:
   freecode-tui                       start the coding TUI
+  freecode-tui --repl                line-based REPL mode (no full-screen UI)
   freecode-tui --list-gateways       show every gateway and whether it needs a key
   freecode-tui --list-models [gw]    fetch live catalogs and print free models
   freecode-tui --list-models --all   include paid models (gateways without a free flag always show all)
@@ -79,6 +81,10 @@ async function cli(argv) {
       }
       if (shown.length > limit) console.log(`  … ${shown.length - limit} more`);
     }
+    return;
+  }
+  if (args.includes("--repl")) {
+    await runRepl();
     return;
   }
   const app = new App();

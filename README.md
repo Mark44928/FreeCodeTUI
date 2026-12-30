@@ -33,11 +33,23 @@ Run it from your project directory. That directory is the workspace. Point it el
 
 ```text
 freecode-tui                   start the coding TUI
+freecode-tui --repl            line-based REPL mode (plain stdin/stdout)
 freecode-tui --list-gateways   show every gateway and whether it needs a key
 freecode-tui --list-models     fetch live catalogs and print free models
 freecode-tui --version
 freecode-tui --help
 ```
+
+### REPL mode
+
+`freecode-tui --repl` runs the same sessions, keys, model catalogs, workspace
+tools and streaming without the full-screen TUI — one line per prompt over
+plain stdin/stdout. Commands: `/models`, `/model <gate|n>`, `/effort`,
+`/key <gateway> <key>`, `/new`, `/chats`, `/switch`, `/clear`, `/tools`,
+`/refresh`, `/pwd`, `/cd <path>`, `/status`, `/plan`, `/autoedit`, `/yolo`,
+`/changes`, `/rewind`, `/help`, `/exit`. Ctrl+C stops a streaming reply (press
+twice when idle to exit). Mutating tool calls ask for approval on the next
+input line (`y`/`n`).
 
 ## Keys
 
