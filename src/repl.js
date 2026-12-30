@@ -46,6 +46,10 @@ const REPL_HELP = `Commands:
   /switch <n|id>         switch to a saved session
   /clear                 clear messages in the current session
   /tools                 list available tools
+  /prompts               list saved prompts
+  /prompt <n|name>       send a saved prompt
+  /prompt save <name>    save the last prompt you sent
+  /prompt rm <name>      delete a saved prompt
   /refresh               refresh model catalogs
   /pwd, /cd <path>       show or change the workspace root
   /status                git branch and working-tree summary
@@ -499,6 +503,7 @@ export class ReplSession {
   async send(text) {
     const content = String(text || "").trim();
     if (!content) return;
+    this.lastPrompt = content;
     if (this.streaming) {
       this.print("  " + T.warn(T.iconGap("warn", T.warn) + "Still streaming — press Ctrl+C to stop, then try again."));
       return;
@@ -802,6 +807,72 @@ export class ReplSession {
         chat.updated = Date.now();
         this.saveChats();
         this.print("  " + T.ok(T.iconGap("check", T.ok) + "Cleared the current session."));
+        return true;
+      }
+      case "prompts":
+      case "prompt": {
+        const list = () => (Array.isArray(this.cfg.prompts) ? this.cfg.prompts : []);
+        const save = arg.match(/^save(?:\s+([\s\S]+))?$/i);
+        if (save) {
+          if (!this.lastPrompt) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + "Nothing to save yet — send a prompt first."));
+            return true;
+          }
+          const body = this.lastPrompt;
+          const dup = list().find((p) => p.text === body);
+          if (dup) {
+            this.print("  " + T.muted(`Already saved as "${dup.title}".`));
+            return true;
+          }
+          const title = String(save[1] || "").replace(/\s+/g, " ").trim().slice(0, 80) || body.replace(/\s+/g, " ").slice(0, 40);
+          this.cfg.prompts = [{ title, text: body }, ...list()].slice(0, store.PROMPT_CAP || 50);
+          store.saveConfig(this.cfg);
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Saved prompt: ") + T.accent(title));
+          return true;
+        }
+        const rm = arg.match(/^(?:rm|del|delete)\s+([\s\S]+)$/i);
+        if (rm) {
+          const q = rm[1].trim().toLowerCase();
+          const hit = list().find((p) => p.title.toLowerCase() === q) || list().find((p) => p.title.toLowerCase().startsWith(q));
+          if (!hit) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + `No saved prompt "${rm[1]}". Run /prompts.`));
+            return true;
+          }
+          this.cfg.prompts = list().filter((p) => p !== hit);
+          store.saveConfig(this.cfg);
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Deleted prompt: ") + T.accent(hit.title));
+          return true;
+        }
+        const q = arg.trim().toLowerCase();
+        if (!arg) {
+          const rows = this._lastPrompts = list();
+          if (!rows.length) {
+            this.print("  " + T.muted("No saved prompts yet. Send a prompt, then /prompt save <name>."));
+            return true;
+          }
+          this.print("");
+          this.print(T.bold(T.accent(T.iconGap("bulb", T.accent) + `Saved prompts (${rows.length})`)));
+          rows.slice(0, 40).forEach((p, i) => {
+            this.print(`  ${T.muted(String(i + 1).padStart(2) + ".")} ${T.ink(p.title)} ${T.muted("· " + p.text.replace(/\s+/g, " ").slice(0, 60))}`);
+          });
+          this.print(T.muted("  Use /prompt <n|name> to send one."));
+          return true;
+        }
+        if (/^\d+$/.test(arg)) {
+          const hit = (this._lastPrompts || list())[Number(arg) - 1];
+          if (!hit) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + "No prompt with that number. Run /prompts first."));
+            return true;
+          }
+          await this.send(hit.text);
+          return true;
+        }
+        const hit = list().find((p) => p.title.toLowerCase() === q) || list().find((p) => p.title.toLowerCase().startsWith(q));
+        if (!hit) {
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `No saved prompt "${arg}". Run /prompts.`));
+          return true;
+        }
+        await this.send(hit.text);
         return true;
       }
       case "models": {

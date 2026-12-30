@@ -4,6 +4,17 @@ All notable changes to FreeCode TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-30
+
+### Added
+- Prompt library: saved reusable prompts in the config (`prompts`, up to 50,
+  deduped, validated on load). `/prompt save <name>` stores the composer text,
+  `/prompts` opens a searchable picker, `/prompt <n|name>` loads one into the
+  composer, and `/prompt rm <name>` deletes it. Palette actions: "Prompt
+  library…" and "Save composer as prompt…".
+- REPL parity: `/prompts`, `/prompt save <name>` (saves the last prompt sent),
+  `/prompt <n|name>` (sends the saved prompt), `/prompt rm <name>`.
+
 ## [0.2.0] - 2026-12-27 ("Overhaul")
 
 ### Added

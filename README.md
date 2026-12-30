@@ -49,10 +49,18 @@ banner with model and workspace/git status, styled prompt, live thinking
 spinner, thought summary, tool activity/result lines, source chips, boxed
 error cards and colored command tables (piped output stays plain). Commands:
 `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
-`/chats`, `/switch`, `/clear`, `/tools`, `/refresh`, `/pwd`, `/cd <path>`,
-`/status`, `/plan`, `/autoedit`, `/yolo`, `/changes`, `/rewind`, `/help`,
-`/exit`. Ctrl+C stops a streaming reply (press twice when idle to exit).
-Mutating tool calls ask for approval on the next input line (`y`/`n`).
+`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/refresh`,
+`/pwd`, `/cd <path>`, `/status`, `/plan`, `/autoedit`, `/yolo`, `/changes`,
+`/rewind`, `/help`, `/exit`. Ctrl+C stops a streaming reply (press twice when
+idle to exit). Mutating tool calls ask for approval on the next input line
+(`y`/`n`).
+
+Saved prompts live in the config (`prompts`, up to 50, deduped by body).
+`/prompt save <name>` stores the composer text, `/prompts` opens a searchable
+picker (or `/prompt <n|name>` loads one straight into the composer), and
+`/prompt rm <name>` deletes it. In REPL mode `/prompt save <name>` saves the
+last prompt sent and `/prompt <n|name>` sends it. The command palette also
+offers "Prompt library…" and "Save composer as prompt…".
 
 ## Keys
 

@@ -25,6 +25,7 @@ export function dataDir() {
 
 export const DEFAULT_CONFIG = {
   keys: {},
+  prompts: [],
   custom: { base: "", models: [] },
   github: { token: "", readonly: true },
   settings: {
@@ -160,6 +161,25 @@ function normalizeTimedThemes(raw) {
   return { enabled: src.enabled === true, bands, clock: normalizeClock(src.clock) };
 }
 
+// Saved prompt library: {title, text} rows only, trimmed, deduped by body,
+// capped. Malformed blobs read as [] — the same fail-closed shape as chats.
+export const PROMPT_CAP = 50;
+export function normalizePrompts(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const p of raw) {
+    if (!p || typeof p !== "object") continue;
+    const title = String(p.title || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const text = String(p.text || "").trim().slice(0, 20000);
+    if (!title || !text || seen.has(text)) continue;
+    seen.add(text);
+    out.push({ title, text });
+    if (out.length >= PROMPT_CAP) break;
+  }
+  return out;
+}
+
 export function loadConfig() {
   const saved = readJson(configFile());
   const cfg = structuredClone(DEFAULT_CONFIG);
@@ -167,6 +187,7 @@ export function loadConfig() {
     if (saved.keys && typeof saved.keys === "object") {
       for (const [k, v] of Object.entries(saved.keys)) if (k !== "__proto__" && typeof v === "string") cfg.keys[k] = v;
     }
+    cfg.prompts = normalizePrompts(saved.prompts);
     if (saved.custom && typeof saved.custom === "object") {
       cfg.custom.base = String(saved.custom.base || "");
       cfg.custom.models = Array.isArray(saved.custom.models)

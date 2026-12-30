@@ -1648,6 +1648,38 @@ for (const k of Object.keys(process.env)) {
   const helpText = new HelpDialog(() => {}).render(96).join("\n");
   check("help: lists Ctrl+F find and /copy", helpText.includes("Ctrl+F") && helpText.includes("/copy"));
 }
+// ── Prompt library (saved reusable prompts in config) ─────────────────────
+{
+  const norm = store.normalizePrompts([
+    { title: "  A  ", text: "  one  " },
+    { title: "A dup", text: "one" },
+    { title: "", text: "x" },
+    null,
+    { title: "B", text: "two" },
+  ]);
+  check("prompts: normalize trims, dedupes by body and drops bad rows", norm.length === 2 && norm[0].title === "A" && norm[0].text === "one");
+  check("prompts: malformed blobs read as empty", store.normalizePrompts({ nope: 1 }).length === 0 && store.normalizePrompts("x").length === 0);
+
+  const app = new App({ terminal: fakeTerminal() });
+  app.editor.setText("Review this diff for bugs");
+  await app.runCommand("/prompt save Diff review");
+  check("prompts: /prompt save stores the composer text",
+    app.savedPrompts().length === 1 && app.savedPrompts()[0].title === "Diff review" && app.savedPrompts()[0].text === "Review this diff for bugs");
+  check("prompts: save persists in config", store.loadConfig().prompts.length === 1 && store.loadConfig().prompts[0].title === "Diff review");
+  await app.runCommand("/prompt save Duplicate");
+  check("prompts: duplicate body rejected", app.savedPrompts().length === 1);
+  app.editor.setText("");
+  await app.runCommand("/prompt diff");
+  check("prompts: /prompt <name> loads into the composer", app.editor.getText() === "Review this diff for bugs");
+  await app.runCommand("/prompt rm Diff review");
+  check("prompts: /prompt rm removes + persists", app.savedPrompts().length === 0 && store.loadConfig().prompts.length === 0);
+  app.editor.setText("a longer prompt body for the derived title");
+  await app.runCommand("/prompt save");
+  check("prompts: /prompt save without a name derives the title from the body",
+    app.savedPrompts().length === 1 && app.savedPrompts()[0].title.startsWith("a longer prompt body"));
+  app.deletePrompt(app.savedPrompts()[0].title);
+  check("prompts: slash command advertised in the command list", fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes('{ name: "prompts",'));
+}
 // ── REPL mode ─────────────────────────────────────────────────────────────
 {
   check("repl: parser splits commands, prompts and blanks",
@@ -1766,6 +1798,17 @@ for (const k of Object.keys(process.env)) {
       failOut.includes("Error: rate limited") && failOut.includes("╭") && failOut.includes("╰") && s2.chat.messages.at(-1).failed === true);
     await s2.handleLine("second try");
     check("repl: the next prompt recovers after a failed turn", s2.chat.messages.at(-1).content === "recovered" && !s2.chat.messages.at(-1).failed);
+    failOut = "";
+    await s2.handleLine("/prompt save my saved");
+    check("repl: /prompt save stores the last sent prompt", store.loadConfig().prompts.length === 1 && store.loadConfig().prompts[0].title === "my saved" && store.loadConfig().prompts[0].text === "second try");
+    failOut = "";
+    await s2.handleLine("/prompts");
+    check("repl: /prompts lists saved prompts", failOut.includes("Saved prompts") && failOut.includes("my saved"));
+    failOut = "";
+    await s2.handleLine("/prompt 1");
+    check("repl: /prompt <n> sends the saved prompt", s2.chat.messages.at(-2).content === "second try" && s2.chat.messages.at(-1).content === "recovered");
+    await s2.handleLine("/prompt rm my saved");
+    check("repl: /prompt rm deletes the saved prompt", store.loadConfig().prompts.length === 0);
 
     // Theme visuals: color mode gets ANSI styling, piped mode stays clean.
     let visOut = "";
