@@ -650,6 +650,29 @@ check(
   check("readSkillFile reads SKILL.md", !!skill && skill.name === "SKILL.md" && skill.text.includes("Coding skill"));
   const split = workspace.splitForCompaction([1, 2, 3, 4, 5, 6, 7, 8], 3);
   check("splitForCompaction keeps recent turns verbatim", split.older.length === 5 && split.recent.length === 3 && split.recent.join() === "6,7,8");
+  {
+    const big = (s) => s + " " + "x".repeat(150);
+    const roleMsgs = [
+      { role: "user", content: big("u1") }, { role: "assistant", content: big("a1") },
+      { role: "user", content: big("u2") }, { role: "assistant", content: big("a2") },
+      { role: "user", content: big("u3") }, { role: "assistant", content: big("a3") },
+    ];
+    const bounded = workspace.splitForCompaction(roleMsgs, 6, 200);
+    check("splitForCompaction respects the token budget and starts recent on a user message",
+      bounded.recent.length === 4 && bounded.recent[0].role === "user" && bounded.older.length === 2);
+  }
+  {
+    const app = new App({ terminal: fakeTerminal() });
+    const names = app.activeTools().map((t) => t.function.name);
+    check("subagent tool is registered and the child gets read-only tools only",
+      names.includes("subagent") && app.subagentTools().length >= 5 &&
+      !app.subagentTools().some((t) => ["edit_file", "write_file", "run_command"].includes(t.function.name)));
+    const appSrc = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+    const chatSrc = fs.readFileSync(new URL("../src/chat.js", import.meta.url), "utf8");
+    check("subagent runs through toolRunner and compaction accepts a focus",
+      appSrc.includes("runToolWithSubagents") && appSrc.includes("runSubagent(") &&
+      chatSrc.includes("toolRunner") && appSrc.includes("compactChat(false, rest)") && appSrc.includes("Extra focus requested by the user"));
+  }
   const mem = workspace.appendMemory("remember this fact");
   check("appendMemory writes project memory", !mem.error && fs.readFileSync(workspace.memoryPath(), "utf8").includes("remember this fact"));
   const wsInfo = workspace.workspaceSummary();
@@ -1275,7 +1298,7 @@ for (const k of Object.keys(process.env)) {
 {
   check(
     "themes: 35 palettes including the ported web themes",
-    THEME_NAMES.length === 35 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
+    THEME_NAMES.length === 41 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light", "kanagawa", "everforest", "catppuccin-frappe", "ayu-mirage", "rose-pine-moon", "github-light"].every((n) => THEME_NAMES.includes(n))
   );
   const segs = [{ text: "A", tone: "accent" }, { text: "B", tone: "surface" }];
   setIcons(false);

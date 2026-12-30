@@ -4,6 +4,20 @@ All notable changes to FreeCode TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- `subagent(task)` tool: delegates a self-contained read-only investigation to
+  an isolated child context (read/search/git/web tools only) and returns a
+  concise summary; no recursion, no mutating tools in the child.
+- Six more themes: `kanagawa`, `everforest`, `catppuccin-frappe`,
+  `ayu-mirage`, `rose-pine-moon`, `github-light` (41 total).
+
+### Changed
+- Compaction: `/compact [focus]` weights a user focus, merges the previous
+  summary instead of stacking it, describes tool calls, and keeps a
+  token-budgeted tail that starts on a user turn.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

@@ -309,6 +309,7 @@ export async function streamChat(opts) {
     signal,
     tools = core.TOOLS,
     useTools = true,
+    toolRunner = null,
     onToken,
     onReasoning = null,
     onRoundEnd = null,
@@ -543,7 +544,7 @@ export async function streamChat(opts) {
             tc.extra_content = { ...(tc.extra_content || {}), google: { thought_signature: sig } };
           }
         }
-        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg), toolSources, onToolResult);
+        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg), toolSources, onToolResult, toolRunner);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -561,7 +562,7 @@ export async function streamChat(opts) {
         const visible = stripTextToolMarkup(text);
         if (visible) onToken(visible);
         if (parsed.length) {
-          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources, onToolResult);
+          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources, onToolResult, toolRunner);
           if (handled) {
             lastToolResult = handled;
             finishRound();
@@ -696,7 +697,7 @@ export async function streamChat(opts) {
       const parsed = parseTextToolCalls(text, (tools || []).map((t) => t.function?.name));
       const visible = stripTextToolMarkup(text);
       if (parsed.length) {
-        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature, toolSources, onToolResult);
+        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature, toolSources, onToolResult, toolRunner);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -722,7 +723,7 @@ export async function streamChat(opts) {
         return call;
       });
       if (silenceErr) throw silenceErr;
-      const handled = await handleTools(calls, messages, onTool, reasoningSignature, toolSources, onToolResult);
+      const handled = await handleTools(calls, messages, onTool, reasoningSignature, toolSources, onToolResult, toolRunner);
       if (handled) {
         lastToolResult = handled;
         narrationNudges = 0;
@@ -792,7 +793,7 @@ export async function streamChat(opts) {
   throw new ChatError("Tool loop exceeded its rounds. Try a more specific question, or tap Retry.", { kind: "tools" });
 }
 
-async function handleTools(calls, messages, onTool, reasoningSignature = "", sourcesOut = null, onToolResult = null) {
+async function handleTools(calls, messages, onTool, reasoningSignature = "", sourcesOut = null, onToolResult = null, toolRunner = null) {
   if (!calls.length) return "";
   const assistantMsg = {
     role: "assistant",
@@ -817,7 +818,7 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
       let timer = null;
       const timeoutP = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("tool timeout")), TOOL_MS); });
       try {
-        result = await Promise.race([core.runTool(call.function.name, args), timeoutP]);
+        result = await Promise.race([(toolRunner ? toolRunner(call.function.name, args) : core.runTool(call.function.name, args)), timeoutP]);
       } finally {
         clearTimeout(timer);
       }

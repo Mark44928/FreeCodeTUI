@@ -218,13 +218,34 @@ export function workspaceContext() {
   return lines.join("\n");
 }
 
-// Pure helper for /compact and automatic compaction: keep the last `keep`
-// turns verbatim and summarize the older ones.
-export function splitForCompaction(messages, keep = 6) {
+// Pure helper for /compact and automatic compaction: keep the most recent
+// turns verbatim up to `keep` messages AND a token budget (chars/4 estimate),
+// always keep the final message, and when messages carry roles, start the
+// kept tail on a user message so a tool turn is never split from its request.
+export function splitForCompaction(messages, keep = 6, maxRecentTokens = 6000) {
   const k = Math.max(2, Math.min(20, Math.floor(Number(keep)) || 6));
+  const budget = Math.max(200, Math.floor(Number(maxRecentTokens)) || 6000);
   const list = Array.isArray(messages) ? messages : [];
-  if (list.length <= k) return { older: [], recent: list };
-  return { older: list.slice(0, list.length - k), recent: list.slice(-k) };
+  if (list.length <= k) {
+    const tokens = list.reduce((n, m) => n + Math.ceil((String((m && m.content) || "").length + 20) / 4), 0);
+    if (tokens <= budget) return { older: [], recent: list };
+  }
+  let start = list.length;
+  let tokens = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    const est = Math.ceil((String((m && m.content) || "").length + 20) / 4);
+    if (start < list.length && (list.length - i > k || tokens + est > budget)) break;
+    start = i;
+    tokens += est;
+  }
+  const hasRoles = list.some((m) => m && typeof m === "object" && typeof m.role === "string");
+  if (hasRoles) {
+    const original = start;
+    while (start < list.length - 1 && list[start].role !== "user") start++;
+    if (start >= list.length) start = Math.max(0, original);
+  }
+  return { older: list.slice(0, start), recent: list.slice(start) };
 }
 
 export function memoryPath() {

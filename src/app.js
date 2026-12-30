@@ -124,6 +124,35 @@ const IMAGE_MIME = {
   ".webp": "image/webp",
 };
 
+// Sub-agent tool: delegates a self-contained read-only side task (exploring
+// files, reviewing a diff, researching) to a fresh context. It returns only a
+// summary. Mutating tools stay in the main agent so parallel sub-agents cannot
+// edit the same files (Exa / Claude Code guidance).
+const SUBAGENT_TOOL = {
+  type: "function",
+  function: {
+    name: "subagent",
+    description:
+      "Delegate a self-contained read-only side task (exploring files, reviewing code, multi-source research) to an isolated sub-agent with fresh context. It returns only a concise summary, keeping bulky exploration out of the main conversation. Put every detail it needs in the task.",
+    parameters: {
+      type: "object",
+      properties: {
+        task: { type: "string", description: "Complete, self-contained instructions for the sub-agent." },
+      },
+      required: ["task"],
+    },
+  },
+};
+const SUBAGENT_READONLY_TOOLS = new Set([
+  "read_file",
+  "list_files",
+  "search_code",
+  "git_status",
+  "git_diff",
+  "web_search",
+  "fetch_url",
+]);
+
 const SLASH_COMMANDS = [
   { name: "new", description: "Start a new coding session" },
   { name: "temp", description: "Start a temporary (unsaved) session" },
@@ -937,7 +966,7 @@ export class App {
   }
 
   activeTools(ghTools = [], wfTools = [], cmTools = []) {
-    return [...core.TOOLS, ...ghTools, ...wfTools, ...cmTools].filter(
+    return [SUBAGENT_TOOL, ...core.TOOLS, ...ghTools, ...wfTools, ...cmTools].filter(
       (t) => !(this.cfg.settings.plan && core.PLAN_BLOCKED_TOOLS.has(t.function.name))
     );
   }
@@ -2867,7 +2896,7 @@ export class App {
         return true;
       }
       case "compact": {
-        await this.compactChat(false);
+        await this.compactChat(false, rest);
         return true;
       }
       case "commit": {
@@ -3419,13 +3448,13 @@ export class App {
     return [...out];
   }
 
-  async compactChat(silent = false) {
+  async compactChat(silent = false, focus = "") {
     const chat = this.currentChat(false);
     if (!chat || chat.messages.length <= 4) {
       if (!silent) this.notify("Nothing to compact yet.", "info", 3000);
       return;
     }
-    const { older, recent } = splitForCompaction(chat.messages, 6);
+    const { older, recent } = splitForCompaction(chat.messages, 6, 6000);
     if (!older.length) {
       if (!silent) this.notify("Nothing to compact yet.", "info", 3000);
       return;
@@ -3436,7 +3465,15 @@ export class App {
       if (!silent) this.notify("Pick a model first.", "warn", 4000);
       return;
     }
-    const transcript = older.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${String(m.content || "").slice(0, 2000)}`).join("\n\n");
+    const describe = (m) => {
+      const body = String(m.content || "").slice(0, 2400);
+      const calls = Array.isArray(m.toolCalls) && m.toolCalls.length
+        ? "\n[Tools: " + m.toolCalls.map((c) => c.name).join(", ") + "]"
+        : "";
+      return `${m.role === "user" ? "User" : m.role === "tool" ? "Tool result" : "Assistant"}: ${body}${calls}`;
+    };
+    const transcript = older.map(describe).join("\n\n");
+    const focusLine = String(focus || "").trim().slice(0, 500);
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 60000);
     let summary = "";
@@ -3447,17 +3484,19 @@ export class App {
         modelMeta: this.currentModelMeta(),
         apiKey: this.keys[gw.id] || "",
         messages: [
-          { role: "system", content: "You are a concise summarizer for a coding agent." },
+          { role: "system", content: "You are a precise summarizer for a coding agent. Reply with the summary only." },
           {
             role: "user",
             content:
-              "Summarize this conversation for later coding work. Preserve user goals, files changed, commands/tests run, decisions, and unresolved tasks. Keep it under 4000 characters.\n\n" +
-              transcript,
+              "Merge the existing summary (if any) with the older conversation below into one concise handoff for later coding work. Preserve: user goals and constraints, decisions, files created/edited (with paths), commands and tests run with their results, errors and fixes, unresolved tasks and next steps. Keep it factual and under 4000 characters." +
+              (chat.summary ? `\n\nExisting summary:\n${chat.summary}` : "") +
+              (focusLine ? `\n\nExtra focus requested by the user (weight this most): ${focusLine}` : "") +
+              `\n\nOlder conversation to fold in:\n${transcript}`,
           },
         ],
         tools: [],
         useTools: false,
-        maxTokens: 1024,
+        maxTokens: 1600,
         generation: this.cfg.settings.generation,
         signal: abort.signal,
         onToken: (tok) => {
@@ -3477,12 +3516,12 @@ export class App {
     }
     // Recompute after the await: a /compact can overlap a later send, and the
     // pre-await split would drop messages that arrived while summarizing.
-    const fresh = splitForCompaction(chat.messages, 6);
+    const fresh = splitForCompaction(chat.messages, 6, 6000);
     if (!fresh.older.length) {
       if (!silent) this.notify("Nothing to compact yet.", "info", 3000);
       return;
     }
-    chat.summary = (chat.summary ? chat.summary + "\n\n---\n" : "") + text;
+    chat.summary = text;
     chat.messages = fresh.recent;
     chat.updated = Date.now();
     this.saveChats();
@@ -3774,6 +3813,11 @@ export class App {
             apiKey: this.keys[attemptGw.id] || "",
             messages: reqMessages,
             tools,
+            toolRunner: (name, args) => this.runToolWithSubagents(name, args, {
+              gateway: attemptGw,
+              model: modelId,
+              modelMeta: attemptMeta,
+            }),
             effort: this.effort || undefined,
             maxTokens: this.cfg.settings.maxTokens,
             generation: this.cfg.settings.generation,
@@ -3906,6 +3950,52 @@ export class App {
       this.scrollView.scrollToEnd?.();
       this.refreshAll();
       this.tui.setFocus(this.editor);
+    }
+  }
+
+  // ── sub-agents ──────────────────────────────────────────────────────────
+  subagentTools() {
+    return core.TOOLS.filter((t) => SUBAGENT_READONLY_TOOLS.has(t.function.name));
+  }
+  async runToolWithSubagents(name, args, opts = {}) {
+    if (name === "subagent") return this.runSubagent(args && args.task, opts);
+    return core.runTool(name, args);
+  }
+  async runSubagent(task, opts = {}) {
+    const prompt = String(task || "").trim();
+    if (!prompt) return { error: "The subagent task is empty." };
+    const gw = opts.gateway || core.GATEWAYS[this.gateway];
+    const model = opts.model || this.model;
+    if (!gw || !model) return { error: "No model is available for the sub-agent." };
+    let text = "";
+    try {
+      const out = await chatApi.streamChat({
+        gateway: gw,
+        model,
+        modelMeta: opts.modelMeta || this.currentModelMeta(),
+        apiKey: this.keys[gw.id] || "",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a focused read-only sub-agent working for the main coding assistant. Explore the workspace with the provided read/search/git tools, never ask the user follow-up questions, and finish with a concise factual summary with file paths and line numbers where useful. Report only; do not suggest edits you did not verify.",
+          },
+          { role: "user", content: prompt },
+        ],
+        tools: this.subagentTools(),
+        useTools: true,
+        maxTokens: 1200,
+        generation: this.cfg.settings.generation,
+        signal: this.abort ? this.abort.signal : undefined,
+        onToken: (tok) => {
+          text += tok;
+        },
+      });
+      const result = String((out && out.text) || text || "").trim();
+      if (!result) return { error: "The sub-agent returned no text." };
+      return { task: prompt.slice(0, 240), result: result.slice(0, 8000), agent: "explore" };
+    } catch (err) {
+      return { error: `Sub-agent failed: ${String((err && err.message) || err)}` };
     }
   }
 

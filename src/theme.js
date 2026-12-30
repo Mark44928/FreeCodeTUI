@@ -186,6 +186,36 @@ const PALETTES = {
     ink: "#3a2e1a", inkSoft: "#5c4e2e", muted: "#8c7a4a", accent: "#ffaa00",
     ok: "#22c55e", warn: "#f59e0b", err: "#ef4444", userCard: "#fff3cc",
   },
+  kanagawa: {
+    paper: "#1f1f28", surface: "#2a2a37", line: "#363646", lineStrong: "#54546d",
+    ink: "#dcd7ba", inkSoft: "#c8c093", muted: "#727169", accent: "#7e9cd8",
+    ok: "#98bb6c", warn: "#e6c384", err: "#e46876", userCard: "#2d2d3d",
+  },
+  everforest: {
+    paper: "#2d353b", surface: "#343f44", line: "#475258", lineStrong: "#5c6a72",
+    ink: "#d3c6aa", inkSoft: "#c0b89f", muted: "#859289", accent: "#a7c080",
+    ok: "#a7c080", warn: "#dbbc7f", err: "#e67e80", userCard: "#3a464c",
+  },
+  "catppuccin-frappe": {
+    paper: "#303446", surface: "#414559", line: "#51576d", lineStrong: "#626880",
+    ink: "#c6d0f5", inkSoft: "#b5bfe2", muted: "#838ba7", accent: "#ca9ee6",
+    ok: "#a6d189", warn: "#e5c890", err: "#e78284", userCard: "#414559",
+  },
+  "ayu-mirage": {
+    paper: "#1f2430", surface: "#232834", line: "#353b4a", lineStrong: "#454b5a",
+    ink: "#cbccc6", inkSoft: "#b8bcc4", muted: "#707a8c", accent: "#ffcc66",
+    ok: "#bae67e", warn: "#ffd580", err: "#f28779", userCard: "#2a3140",
+  },
+  "rose-pine-moon": {
+    paper: "#232136", surface: "#2a273f", line: "#393552", lineStrong: "#524f67",
+    ink: "#e0def4", inkSoft: "#b4b0cc", muted: "#6e6a86", accent: "#c4a7e7",
+    ok: "#9ccfd8", warn: "#f6c177", err: "#eb6f92", userCard: "#2a273f",
+  },
+  "github-light": {
+    paper: "#ffffff", surface: "#f6f8fa", line: "#d0d7de", lineStrong: "#afb8c1",
+    ink: "#1f2328", inkSoft: "#424a53", muted: "#656d76", accent: "#0969da",
+    ok: "#1a7f37", warn: "#9a6700", err: "#cf222e", userCard: "#f6f8fa",
+  },
 };
 
 export const THEME_NAMES = Object.keys(PALETTES);
@@ -229,6 +259,12 @@ const SYN = {
   winter: { com: "#8aa0b8", kw: "#4a90e2", str: "#4ade80", num: "#fbbf24", fn: "#40c4ff" },
   fall: { com: "#8c6d4a", kw: "#c15a1e", str: "#65a30d", num: "#d97706", fn: "#d4b47f" },
   summer: { com: "#8c7a4a", kw: "#ffaa00", str: "#22c55e", num: "#f59e0b", fn: "#ffd25a" },
+  kanagawa: { com: "#727169", kw: "#7e9cd8", str: "#98bb6c", num: "#e6c384", fn: "#7fb4ca" },
+  everforest: { com: "#859289", kw: "#e67e80", str: "#a7c080", num: "#dbbc7f", fn: "#7fbbb3" },
+  "catppuccin-frappe": { com: "#838ba7", kw: "#ca9ee6", str: "#a6d189", num: "#ef9f76", fn: "#8caaee" },
+  "ayu-mirage": { com: "#707a8c", kw: "#ffcc66", str: "#bae67e", num: "#d4bfff", fn: "#5ccfe6" },
+  "rose-pine-moon": { com: "#6e6a86", kw: "#c4a7e7", str: "#9ccfd8", num: "#f6c177", fn: "#ebbcba" },
+  "github-light": { com: "#6e7781", kw: "#cf222e", str: "#116329", num: "#0550ae", fn: "#8250df" },
 };
 
 // Fenced-code-block surface, per theme — a tint set slightly apart from the
@@ -269,6 +305,12 @@ const CODEBG = {
   winter: "#e6f3ff",
   fall: "#f3e5c9",
   summer: "#fff3cc",
+  kanagawa: "#16161d",
+  everforest: "#272e33",
+  "catppuccin-frappe": "#292c3c",
+  "ayu-mirage": "#1a1f29",
+  "rose-pine-moon": "#1e1c30",
+  "github-light": "#f3f4f6",
 };
 
 export const T = {};
