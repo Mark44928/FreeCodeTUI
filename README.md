@@ -44,12 +44,15 @@ freecode-tui --help
 
 `freecode-tui --repl` runs the same sessions, keys, model catalogs, workspace
 tools and streaming without the full-screen TUI — one line per prompt over
-plain stdin/stdout. Commands: `/models`, `/model <gate|n>`, `/effort`,
-`/key <gateway> <key>`, `/new`, `/chats`, `/switch`, `/clear`, `/tools`,
-`/refresh`, `/pwd`, `/cd <path>`, `/status`, `/plan`, `/autoedit`, `/yolo`,
-`/changes`, `/rewind`, `/help`, `/exit`. Ctrl+C stops a streaming reply (press
-twice when idle to exit). Mutating tool calls ask for approval on the next
-input line (`y`/`n`).
+plain stdin/stdout. It keeps the TUI look: the active theme and icons, figlet
+banner with model and workspace/git status, styled prompt, live thinking
+spinner, thought summary, tool activity/result lines, source chips, boxed
+error cards and colored command tables (piped output stays plain). Commands:
+`/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
+`/chats`, `/switch`, `/clear`, `/tools`, `/refresh`, `/pwd`, `/cd <path>`,
+`/status`, `/plan`, `/autoedit`, `/yolo`, `/changes`, `/rewind`, `/help`,
+`/exit`. Ctrl+C stops a streaming reply (press twice when idle to exit).
+Mutating tool calls ask for approval on the next input line (`y`/`n`).
 
 ## Keys
 
