@@ -1866,6 +1866,13 @@ for (const k of Object.keys(process.env)) {
     fs.rmSync(replTmp, { recursive: true, force: true });
   }
 }
+{
+  const src = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  check("multi-session streams: per-chat stream map with active-chat sync",
+    src.includes("this.streams = new Map()") && src.includes("this.streams.set(chat.id") &&
+    src.includes("this.streams.delete(chat.id)") && src.includes("syncStreamState()") &&
+    !src.includes("async send(text, presetFiles) {\n    if (this.streaming) return;"));
+}
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 
 cleanupTmpDirs();

@@ -431,6 +431,7 @@ export class App {
     this.effort = this.cfg.settings.effort || "";
     this.streaming = false;
     this.abort = null;
+    this.streams = new Map();
     this.pendingFiles = [];
     this.status = "";
     this.statusKind = "info";
@@ -2111,10 +2112,18 @@ export class App {
 
   // ── chats ───────────────────────────────────────────────────────────────
 
+  syncStreamState() {
+    const live = this.streams.get(this.activeId) || null;
+    this.streaming = !!live;
+    this.streamStart = live ? live.start : 0;
+    this.abort = live ? live.abort : null;
+  }
+
   newChat(secret = false) {
     const c = store.newChat(secret, this.model);
     this.chats.unshift(c);
     this.activeId = c.id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText("");
@@ -2127,6 +2136,7 @@ export class App {
     if (!c) return;
     this.flushDrafts();
     this.activeId = id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText(this.drafts[id] || "");
@@ -2171,6 +2181,7 @@ export class App {
     );
     this.chats.unshift(fork);
     this.activeId = fork.id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText(this.drafts[fork.id] || "");
@@ -3646,8 +3657,8 @@ export class App {
   }
 
   async send(text, presetFiles) {
-    if (this.streaming) return;
     const chat = this.currentChat(true);
+    if (this.streams.has(chat.id)) return;
     const content = String(text ?? "").trim();
     const mentioned = this.collectFileMentions(content);
     for (const rel of mentioned) {
@@ -3713,16 +3724,16 @@ export class App {
       toolCalls: [],
     };
     chat.messages.push(assistant);
+    const abort = new AbortController();
+    this.streams.set(chat.id, { abort, start: Date.now() });
+    this.syncStreamState();
     this.rebuildTranscript();
     const view = this.views.get(assistant);
     const refreshView = () => {
       if (this.activeId !== chat.id) return;
       (this.views.get(assistant) || view)?.refresh();
     };
-    this.streaming = true;
-    this.streamStart = Date.now();
     this.startWorkTimer();
-    this.abort = new AbortController();
     this.scrollView.scrollToEnd?.();
     this.refreshAll();
 
@@ -3818,7 +3829,7 @@ export class App {
             effort: this.effort || undefined,
             maxTokens: this.cfg.settings.maxTokens,
             generation: this.cfg.settings.generation,
-            signal: this.abort.signal,
+            signal: abort.signal,
             onReasoning: (chunk) => {
               assistant.currentReasoning += chunk;
               if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
@@ -3871,8 +3882,7 @@ export class App {
             this.cfg.settings.autoRouteModel !== false &&
             !(err && err.name === "AbortError") &&
             FAILOVER_KINDS.has(kind) &&
-            this.abort &&
-            !this.abort.signal.aborted &&
+            !abort.signal.aborted &&
             failoverTried < 2;
           if (!canFailover) throw err;
           const cands = this.failoverCandidates(files);
@@ -3939,9 +3949,8 @@ export class App {
     } finally {
       clearTimeout(dirtyTimer);
       this.stopWorkTimer();
-      this.streamStart = 0;
-      this.streaming = false;
-      this.abort = null;
+      this.streams.delete(chat.id);
+      this.syncStreamState();
       refreshView();
       this.rebuildTranscript();
       this.scrollView.scrollToEnd?.();
@@ -3997,9 +4006,10 @@ export class App {
   }
 
   stopStream() {
-    if (!this.abort) return;
+    const live = this.streams.get(this.activeId);
+    if (!live) return;
     try {
-      this.abort.abort();
+      live.abort.abort();
     } catch {
       /* ignore */
     }
