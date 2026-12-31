@@ -2112,10 +2112,6 @@ export class App {
   // ── chats ───────────────────────────────────────────────────────────────
 
   newChat(secret = false) {
-    if (this.streaming) {
-      this.notify("Still streaming — Esc stops the reply.", "warn");
-      return;
-    }
     const c = store.newChat(secret, this.model);
     this.chats.unshift(c);
     this.activeId = c.id;
@@ -2127,10 +2123,6 @@ export class App {
   }
 
   switchChat(id) {
-    if (this.streaming) {
-      this.notify("Still streaming — Esc stops the reply.", "warn");
-      return;
-    }
     const c = this.chats.find((x) => x.id === id);
     if (!c) return;
     this.flushDrafts();
@@ -3723,6 +3715,10 @@ export class App {
     chat.messages.push(assistant);
     this.rebuildTranscript();
     const view = this.views.get(assistant);
+    const refreshView = () => {
+      if (this.activeId !== chat.id) return;
+      (this.views.get(assistant) || view)?.refresh();
+    };
     this.streaming = true;
     this.streamStart = Date.now();
     this.startWorkTimer();
@@ -3735,7 +3731,7 @@ export class App {
     let dirtyTimer = 0;
     const flush = () => {
       dirty = false;
-      view?.refresh();
+      refreshView();
       this.refreshAll();
     };
     const markDirty = () => {
@@ -3803,8 +3799,9 @@ export class App {
           ),
         ];
         assistant.modelLabel = `${attemptGw.id}/${modelId}`;
-        view?.setModelLabel(assistant.modelLabel);
-        view?.refresh();
+        const liveView = this.activeId === chat.id ? (this.views.get(assistant) || view) : null;
+        liveView?.setModelLabel(assistant.modelLabel);
+        liveView?.refresh();
         try {
           out = await chatApi.streamChat({
             gateway: attemptGw,
@@ -3889,7 +3886,7 @@ export class App {
           assistant.currentReasoning = "";
           assistant.reasoningBlocks = [];
           assistant.reasoningMs = 0;
-          view?.refresh();
+          refreshView();
           this.notify(
             `${gateway.name} failed (${kind || "error"}) — retrying on ${next.gate}/${next.id}`,
             "warn",
@@ -3945,7 +3942,7 @@ export class App {
       this.streamStart = 0;
       this.streaming = false;
       this.abort = null;
-      view?.refresh();
+      refreshView();
       this.rebuildTranscript();
       this.scrollView.scrollToEnd?.();
       this.refreshAll();

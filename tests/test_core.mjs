@@ -1774,6 +1774,7 @@ for (const k of Object.keys(process.env)) {
     await session.handleLine("/chats");
     await session.handleLine("/switch 2");
     check("repl: /new + /chats + /switch move between saved sessions", activeNew !== session.chat.id && session.chat.messages.length === 2);
+
     out = "";
     await session.handleLine("/pwd");
     check("repl: /pwd reports the workspace root", out.includes(workspace.workspaceRoot()));
