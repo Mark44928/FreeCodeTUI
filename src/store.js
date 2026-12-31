@@ -84,7 +84,6 @@ const ENV_KEYS = {
   nvidia: ["NVIDIA_API_KEY", "NVAPI_KEY"],
   sambanova: ["SAMBANOVA_API_KEY"],
   google: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-  groq: ["GROQ_API_KEY"],
   openrouter: ["OPENROUTER_API_KEY"],
   requesty: ["REQUESTY_API_KEY"],
   hanzo: ["HANZO_API_KEY"],

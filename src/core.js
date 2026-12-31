@@ -1,7 +1,7 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Provider catalogs are fetched at runtime. models.dev metadata is cached
 // locally and used to fill gaps and, for Agnes, to derive free listings
-// from provider-scoped zero-cost text rows. Google/Groq listings use
+// from provider-scoped zero-cost text rows. Google listings use
 // family patterns because their catalogs and models.dev carry list prices,
 // not free-tier prices.
 
@@ -99,27 +99,6 @@ export const GATEWAYS = {
       return /(^|\/)gemini-[\w.-]*flash(-lite)?(-preview|-latest)?$/i.test(id) && !/-(image|tts|live|audio|transcribe|embedding)/.test(id);
     },
     label: (m) => String(m.id || "").replace(/^models\//, ""),
-  },
-  groq: {
-    id: "groq",
-    name: "Groq",
-    base: "https://api.groq.com/openai/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    keyed: true,
-    keyUrl: "https://console.groq.com/keys",
-    reasoningParams: false, // Groq rejects unknown reasoning fields
-    note: "Your Groq key · free plan",
-    // No price flag in /models and models.dev cost is list price.
-    // Chat free-plan pattern: gpt-oss family + qwen 27b line, minus
-    // contact-sales and non-chat (audio/guard) families.
-    isFree: (m) => {
-      const id = String(m.id || "");
-      if (/(whisper|orpheus|prompt-guard)/i.test(id)) return false;
-      if (/gpt-oss/i.test(id)) return true;
-      return /qwen.*-27b/i.test(id);
-    },
-    label: (m) => String(m.id || ""),
   },
   openrouter: {
     id: "openrouter",
@@ -335,9 +314,9 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "nvidia", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
-// For Google/Groq/Agnes, free listings come from provider-scoped models.dev
+// For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
 export function freeIndexFilter(m) {
   return !!(

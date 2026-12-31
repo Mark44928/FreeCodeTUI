@@ -72,7 +72,6 @@ Set them in-app (`Ctrl+S → API keys`, or `/key <gateway> <key>`) or via env va
 | `NVIDIA_API_KEY` | NVIDIA NIM direct |
 | `SAMBANOVA_API_KEY` | SambaNova direct |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Google |
-| `GROQ_API_KEY` | Groq |
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `REQUESTY_API_KEY` | Requesty |
 | `HANZO_API_KEY` | Hanzo |

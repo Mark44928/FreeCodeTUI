@@ -132,17 +132,15 @@ check("analytics: free flags on keyless/paid rows",
     core.GATEWAYS.meganova.isFree({ id: "manta-pro", tags: ["free"], architecture: { output_modalities: ["text"] }, pricing: { prompt: "0", completion: "0" } }) === false
 );
 check(
-  "google/groq family free rules",
+  "google family free rules",
   core.GATEWAYS.google.isFree({ id: "models/gemini-flash-latest" }) === true &&
     core.GATEWAYS.google.isFree({ id: "models/gemini-4-hydrogen" }) === true &&
     core.GATEWAYS.google.isFree({ id: "models/gemini-helium" }) === true &&
     core.GATEWAYS.google.isFree({ id: "models/gemini-helium-tts" }) === false &&
     core.GATEWAYS.google.isFree({ id: "models/gemini-2.5-pro" }) === false &&
-    core.GATEWAYS.google.isFree({ id: "models/gemma-4-31b-it" }) === true &&
-    core.GATEWAYS.groq.isFree({ id: "openai/gpt-oss-120b" }) === true &&
-    core.GATEWAYS.groq.isFree({ id: "qwen/qwen3.8-27b" }) === true &&
-    core.GATEWAYS.groq.isFree({ id: "whisper-large-v3" }) === false
+    core.GATEWAYS.google.isFree({ id: "models/gemma-4-31b-it" }) === true
 );
+check("groq gateway removed", core.GATEWAYS.groq === undefined && !core.GATEWAY_ORDER.includes("groq"));
 check("MAX_ATTACHMENTS is not capped at the web's 10", core.MAX_ATTACHMENTS >= 100);
 
 // ── 2. model index, catalog mapping, visibility policy ────────────────────
@@ -910,8 +908,8 @@ check(
   store.saveConfig(legacy);
   check("legacy maxTokens 2048 migrates to auto", store.loadConfig().settings.maxTokens === 0);
 
-  const ek = store.effectiveKeys({ keys: { groq: "cfg-key" } }, { GROQ_API_KEY: "env-key", NVIDIA_API_KEY: "env-nv" });
-  check("effectiveKeys: env fills gaps, config wins", ek.groq === "cfg-key" && ek.nvidia === "env-nv");
+  const ek = store.effectiveKeys({ keys: { openrouter: "cfg-key" } }, { OPENROUTER_API_KEY: "env-key", NVIDIA_API_KEY: "env-nv" });
+  check("effectiveKeys: env fills gaps, config wins", ek.openrouter === "cfg-key" && ek.nvidia === "env-nv");
 
   const secret = store.newChat(true);
   const normal = store.newChat(false, "m1");
@@ -1095,7 +1093,7 @@ process.env.FREECODE_TUI_DATA = path.join(appTmp, "data");
 process.env.FREECODE_TUI_CACHE = path.join(appTmp, "cache");
 const envBackup = {};
 for (const k of Object.keys(process.env)) {
-  if (/^(NVIDIA_API_KEY|NVAPI_KEY|SAMBANOVA_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|GROQ_API_KEY|OPENROUTER_API_KEY|REQUESTY_API_KEY|HANZO_API_KEY|AGNES_API_KEY|MEGANOVA_API_KEY|SANDBASE_API_KEY|ZAI_API_KEY|Z_AI_API_KEY|FREECODE_CUSTOM_KEY|FREECHAT_CUSTOM_KEY|FREECODE_GITHUB_TOKEN|FREECHAT_GITHUB_TOKEN)$/.test(k)) {
+  if (/^(NVIDIA_API_KEY|NVAPI_KEY|SAMBANOVA_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|OPENROUTER_API_KEY|REQUESTY_API_KEY|HANZO_API_KEY|AGNES_API_KEY|MEGANOVA_API_KEY|SANDBASE_API_KEY|ZAI_API_KEY|Z_AI_API_KEY|FREECODE_CUSTOM_KEY|FREECHAT_CUSTOM_KEY|FREECODE_GITHUB_TOKEN|FREECHAT_GITHUB_TOKEN)$/.test(k)) {
     envBackup[k] = process.env[k];
     delete process.env[k];
   }
