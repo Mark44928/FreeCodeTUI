@@ -99,7 +99,6 @@ export function topUpCaps(gw, m, index) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
-  if (!maxOut && gw.defaultMaxOut) maxOut = gw.defaultMaxOut;
   const efforts = core.effortOptions(m, gw);
   if (!efforts.length && hit?.reasoning) {
     for (const e of core.FALLBACK_EFFORTS) if (!efforts.includes(e)) efforts.push(e);

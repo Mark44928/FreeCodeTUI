@@ -83,23 +83,6 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
-  tensornet: {
-    id: "tensornet",
-    name: "TensorNet App",
-    base: "https://api.tensornet.app/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    defaultMaxOut: 1024,
-    reasoningParams: false,
-    note: "Keyless · free community model",
-    isFree: (m) => {
-      if (!m || !String(m.id || "").trim()) return false;
-      const p = m.pricing;
-      return !p || (Number(p.prompt) === 0 && Number(p.completion) === 0);
-    },
-    label: (m) => String(m.id || ""),
-  },
-
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -257,6 +240,24 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
+  kenari: {
+    id: "kenari",
+    name: "Kenari",
+    base: "https://kenari.id/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true,
+    keyUrl: "https://kenari.id/keys",
+    note: "Free models list keyless · your key sends",
+    isFree: (m) => {
+      if (!m || !m.pricing || m.pricing.free !== true) return false;
+      const eps = m.endpoints;
+      return !(Array.isArray(eps) && eps.length && !eps.includes("chat"));
+    },
+    label: (m) => String(m.name || m.id || ""),
+  },
+
   aether: {
     id: "aether",
     name: "AetherComputee",
@@ -396,7 +397,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "tensornet", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "kenari", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
