@@ -99,6 +99,7 @@ export function topUpCaps(gw, m, index) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
+  if (!maxOut && gw.defaultMaxOut) maxOut = gw.defaultMaxOut;
   const efforts = core.effortOptions(m, gw);
   if (!efforts.length && hit?.reasoning) {
     for (const e of core.FALLBACK_EFFORTS) if (!efforts.includes(e)) efforts.push(e);
@@ -214,7 +215,13 @@ export function mapCatalogRows(gw, rows, index) {
 }
 
 function normRows(data) {
-  let rows = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  let rows = Array.isArray(data?.data)
+    ? data.data
+    : Array.isArray(data?.models)
+      ? data.models
+      : Array.isArray(data)
+        ? data
+        : [];
   rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
   return rows.filter((m) => m && m.id);
 }
@@ -337,6 +344,7 @@ async function fetchGatewayRows(gw, key, force, gateCache, custom) {
   });
   if (!res.ok) throw new Error("HTTP " + res.status);
   let rows = normRows(await res.json());
+  let freeTierOk = !gw.freeTierUrl;
   if (gw.id === "tokenharbor") {
     try {
       const fr = await fetchWithTimeout("https://tokenharbor.ai/api/cli/free-tier", {
@@ -352,7 +360,19 @@ async function fetchGatewayRows(gw, key, force, gateCache, custom) {
       }
     } catch { /* keep the /models catalog */ }
   }
-  gateCache[gw.id] = { at: Date.now(), rows };
+  if (gw.freeTierUrl) {
+    try {
+      const fr = await fetchWithTimeout(gw.freeTierUrl, {});
+      if (fr.ok) {
+        const ids = core.freeTierModelIds(await fr.json());
+        if (ids.length) {
+          freeTierOk = true;
+          rows = rows.map((m) => (ids.includes(String((m && m.id) || "")) ? { ...m, _freeTier: true } : m));
+        }
+      }
+    } catch { /* fail closed: no free rows without metadata */ }
+  }
+  if (freeTierOk) gateCache[gw.id] = { at: Date.now(), rows };
 
   // MegaNova: the authenticated per-user limits say which free-tagged rows
   // this account can actually call free (Tier-2 rows show 0/day on Tier 1).

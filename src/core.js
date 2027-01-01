@@ -69,6 +69,37 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
+  freeai: {
+    id: "freeai",
+    name: "Free.ai",
+    base: "https://api.free.ai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    note: "Keyless · free daily tokens",
+    isFree: (m) => {
+      const p = m && m.pricing;
+      return !!p && Number(p.prompt) === 0 && Number(p.completion) === 0;
+    },
+    label: (m) => String(m.id || ""),
+  },
+
+  tensornet: {
+    id: "tensornet",
+    name: "TensorNet App",
+    base: "https://api.tensornet.app/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    defaultMaxOut: 1024,
+    reasoningParams: false,
+    note: "Keyless · free community model",
+    isFree: (m) => {
+      if (!m || !String(m.id || "").trim()) return false;
+      const p = m.pricing;
+      return !p || (Number(p.prompt) === 0 && Number(p.completion) === 0);
+    },
+    label: (m) => String(m.id || ""),
+  },
+
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -205,6 +236,57 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  cohere: {
+    id: "cohere",
+    name: "Cohere",
+    base: "https://api.cohere.ai/compatibility/v1",
+    modelsPath: "/models?page_size=1000",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://dashboard.cohere.com/api-keys",
+    reasoningParams: false,
+    note: "Your Cohere trial key · free monthly calls",
+    isFree: (m) => {
+      if (!m || !String(m.id || "").trim() || m.is_deprecated === true) return false;
+      const feats = Array.isArray(m.features) ? m.features.map((x) => String(x).toLowerCase()) : [];
+      const eps = Array.isArray(m.endpoints) ? m.endpoints : Array.isArray(m.default_endpoints) ? m.default_endpoints : [];
+      const hasChat = feats.includes("chat") || eps.includes("chat");
+      if ((feats.length || eps.length) && !hasChat) return false;
+      return !/(embed|rerank|classify|transcribe|audio|speech|tts|image)/i.test(String(m.id));
+    },
+    label: (m) => String(m.id || ""),
+  },
+
+  aether: {
+    id: "aether",
+    name: "AetherComputee",
+    base: "https://api.aethercomputee.com/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true,
+    keyUrl: "https://aethercomputee.com/signup",
+    reasoningParams: false,
+    note: "Free models list keyless · your key sends",
+    isFree: (m) => /^free\b/i.test(String((m && m.tier) || "")),
+    label: (m) => String(m.id || ""),
+  },
+
+  synap: {
+    id: "synap",
+    name: "Synap",
+    base: "https://synap402.com/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true,
+    keyUrl: "https://synap402.com/free",
+    freeTierUrl: "https://synap402.com/api/account/free-tier",
+    note: "Free coder model lists keyless · your key sends",
+    isFree: (m) => m._freeTier === true,
+    label: (m) => String(m.id || ""),
+  },
+
   sandbase: {
     id: "sandbase",
     name: "SandBase",
@@ -314,7 +396,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "tensornet", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -330,6 +412,19 @@ export function freeIndexFilter(m) {
 
 export function memoryKey(id) {
   return "fc-key-" + id;
+}
+
+export function freeTierModelIds(data) {
+  const out = [];
+  if (!data || typeof data !== "object") return out;
+  if (typeof data.model === "string" && data.model.trim()) out.push(data.model.trim());
+  if (Array.isArray(data.models)) {
+    for (const m of data.models) {
+      const id = typeof m === "string" ? m : m && (m.id || m.name);
+      if (typeof id === "string" && id.trim()) out.push(id.trim());
+    }
+  }
+  return [...new Set(out)];
 }
 
 export function proxyUrl(prefix, target) {
@@ -515,11 +610,13 @@ export function modelCapabilities(m) {
     (Array.isArray(modsObj) ? modsObj : (modsObj && modsObj.input) || []);
   const params = m.supported_parameters || [];
   const cap = m.capabilities || {};
+  const feats = Array.isArray(m.features) ? m.features.map((x) => String(x).toLowerCase()) : [];
   const vision =
     modsArr.includes("image") ||
     m.vision === true ||
     cap.vision === true ||
     (Array.isArray(m.categories) && m.categories.includes("vision")) ||
+    feats.includes("vision") ||
     // OVH-style VL name hint kept as a standalone regex (OVH gateway removed).
     /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || ""));
   if (vision) caps.push("vision");
@@ -529,7 +626,9 @@ export function modelCapabilities(m) {
     cap.tools === true ||
     cap.function_call === true ||
     m.tools === true ||
-    m.tools_calling === true
+    m.tools_calling === true ||
+    feats.includes("tools") ||
+    feats.includes("function_calling")
   )
     caps.push("tools");
   if (
@@ -537,6 +636,7 @@ export function modelCapabilities(m) {
     params.includes("reasoning_effort") ||
     cap.reasoning === true ||
     m.reasoning === true ||
+    feats.includes("reasoning") ||
     isReasoningModel(m)
   )
     caps.push("reasoning");
@@ -559,6 +659,7 @@ export function isReasoningModel(m) {
 export function rawReasoningOptions(m) {
   if (!m) return null;
   if (Array.isArray(m.reasoning_options) && m.reasoning_options.length) return m.reasoning_options;
+  if (Array.isArray(m.reasoning_efforts) && m.reasoning_efforts.length) return m.reasoning_efforts;
   const oc = m.opencode;
   if (oc && Array.isArray(oc.reasoning_options) && oc.reasoning_options.length) return oc.reasoning_options;
   return null;

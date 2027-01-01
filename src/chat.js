@@ -301,7 +301,7 @@ export function applyGeneration(body, gen) {
 }
 
 export async function streamChat(opts) {
-  const {
+  let {
     gateway,
     model,
     messages,
@@ -496,6 +496,12 @@ export async function streamChat(opts) {
           delete body.tool_config;
           delete body.include_server_side_tool_invocations;
         }
+        continue;
+      }
+      if (useTools && /\btools?\b/i.test(text) && /(not supported|unsupported|does not support|not allowed)/i.test(text)) {
+        useTools = false;
+        delete body.tools;
+        delete body.tool_choice;
         continue;
       }
       const oCode = gateway.id === "zai" ? zaiOverloadCode(text) : null;

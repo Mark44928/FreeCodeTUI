@@ -65,7 +65,7 @@ offers "Prompt library…" and "Save composer as prompt…".
 
 ## Keys
 
-Set them in-app (`Ctrl+S → API keys`, or `/key <gateway> <key>`) or via env vars. Keys are stored in `~/.config/freecode-tui/config.json` (0600), sent only to their gateway, never to logs or exports. No key is required to run: keyless gateways (kilo, horde, …) work out of the box, free models are listed first, and a free model is auto-picked on first launch.
+Set them in-app (`Ctrl+S → API keys`, or `/key <gateway> <key>`) or via env vars. Keys are stored in `~/.config/freecode-tui/config.json` (0600), sent only to their gateway, never to logs or exports. No key is required to run: keyless gateways (kilo, freeai, tensornet, blockrun, …) work out of the box, free models are listed first, and a free model is auto-picked on first launch.
 
 | Env var | For |
 |---|---|
@@ -77,6 +77,9 @@ Set them in-app (`Ctrl+S → API keys`, or `/key <gateway> <key>`) or via env va
 | `HANZO_API_KEY` | Hanzo |
 | `AGNES_API_KEY` | Agnes |
 | `MEGANOVA_API_KEY` | MegaNova |
+| `COHERE_API_KEY` | Cohere |
+| `AETHERCOMPUTEE_API_KEY` / `AETHER_API_KEY` | AetherComputee |
+| `SYNAP_API_KEY` / `SYNAP402_API_KEY` | Synap |
 | `SANDBASE_API_KEY` | Sandbase |
 | `ZAI_API_KEY` / `Z_AI_API_KEY` | Z.AI |
 | `FREECODE_CUSTOM_KEY` | Custom endpoint |
