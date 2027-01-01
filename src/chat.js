@@ -321,6 +321,7 @@ export async function streamChat(opts) {
     generation = null,
   } = opts;
 
+  const outboundTools = gateway.id === "cohere" && core.cohereTools ? core.cohereTools(tools) : tools;
   let attempt = 0;
   // shortcut: server-side-tool fallback stages run once per call, not per round; upgrade to per-round if a later round 400s again.
   let serverToolStage = 0;
@@ -369,7 +370,7 @@ export async function streamChat(opts) {
           : { include_reasoning: true }),
     };
     if (useTools) {
-      body.tools = tools;
+      body.tools = outboundTools;
       // Gemini 3 mixes built-in tools (Google Search grounding injected by
       // the gateway) with function calling: without this flag the request
       // 400s with "enable tool_config.include_server_side_tool_invocations".

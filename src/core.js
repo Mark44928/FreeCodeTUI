@@ -240,24 +240,6 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
-  kenari: {
-    id: "kenari",
-    name: "Kenari",
-    base: "https://kenari.id/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    keyed: true,
-    keylessCatalog: true,
-    keyUrl: "https://kenari.id/keys",
-    note: "Free models list keyless · your key sends",
-    isFree: (m) => {
-      if (!m || !m.pricing || m.pricing.free !== true) return false;
-      const eps = m.endpoints;
-      return !(Array.isArray(eps) && eps.length && !eps.includes("chat"));
-    },
-    label: (m) => String(m.name || m.id || ""),
-  },
-
   aether: {
     id: "aether",
     name: "AetherComputee",
@@ -397,7 +379,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "kenari", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -1441,6 +1423,98 @@ export function forkChat(chat, msgIndex, id, now, model = "") {
 
 export const GENERAL_TOOLS = [WEATHER_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
 export const TOOLS = [WEB_SEARCH_TOOL, FETCH_TOOL, RUN_COMMAND_TOOL, ...CODE_TOOLS];
+
+const COHERE_DROP_SCHEMA_KEYS = new Set([
+  "$schema", "$id", "additionalProperties", "default", "nullable",
+  "examples", "example", "deprecated", "readOnly", "writeOnly", "$comment",
+  "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+  "minLength", "maxLength", "minItems", "maxItems", "pattern", "format",
+]);
+
+export function sanitizeCohereSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(sanitizeCohereSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  let out = {};
+  let unionTypes = [];
+  for (const [key, value] of Object.entries(schema)) {
+    if (COHERE_DROP_SCHEMA_KEYS.has(key)) continue;
+    if (key === "type") {
+      if (Array.isArray(value)) {
+        const types = value.map((v) => String(v)).filter((v) => v && v !== "null");
+        out.type = types[0] || "string";
+        if (types.length > 1) unionTypes = types;
+      } else if (typeof value === "string" && value) {
+        out.type = value;
+      } else if (value != null) {
+        out.type = "object";
+      }
+      continue;
+    }
+    if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) {
+      const variants = value.map(sanitizeCohereSchema).filter((v) => v && typeof v === "object");
+      const pick = variants.find((v) => v.type !== "null") || variants[0];
+      if (pick) {
+        const desc = out.description;
+        out = { ...out, ...pick };
+        if (desc && !out.description) out.description = desc;
+      }
+      continue;
+    }
+    if (key === "allOf" && Array.isArray(value)) {
+      const merged = { ...out };
+      for (const part of value.map(sanitizeCohereSchema)) {
+        if (!part || typeof part !== "object") continue;
+        const { properties, required, ...rest } = part;
+        Object.assign(merged, rest);
+        if (properties && typeof properties === "object") {
+          merged.properties = { ...(merged.properties || {}), ...properties };
+        }
+        if (Array.isArray(required)) {
+          merged.required = [...new Set([...(merged.required || []), ...required])];
+        }
+      }
+      out = merged;
+      continue;
+    }
+    if (key === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
+      const props = {};
+      for (const [pk, pv] of Object.entries(value)) props[pk] = sanitizeCohereSchema(pv);
+      out.properties = props;
+      continue;
+    }
+    if (key === "items") {
+      out.items = sanitizeCohereSchema(value);
+      continue;
+    }
+    if (key === "enum" && Array.isArray(value)) {
+      const vals = value.filter((v) => v !== null);
+      out.enum = vals;
+      if (!out.type && vals.length) {
+        out.type = typeof vals[0] === "number" ? (Number.isInteger(vals[0]) ? "integer" : "number") : typeof vals[0] === "boolean" ? "boolean" : "string";
+      }
+      continue;
+    }
+    out[key] = value && typeof value === "object" ? sanitizeCohereSchema(value) : value;
+  }
+  if (out.properties && !out.type) out.type = "object";
+  if (unionTypes.length && out.description === undefined) out.description = `Accepts ${unionTypes.join(" or ")}.`;
+  return out;
+}
+
+export function cohereTools(tools) {
+  return (Array.isArray(tools) ? tools : []).map((t) => {
+    if (!t || typeof t !== "object") return t;
+    const fn = t.function && typeof t.function === "object" ? t.function : null;
+    if (!fn) return t;
+    return {
+      ...t,
+      function: {
+        ...fn,
+        parameters: sanitizeCohereSchema(fn.parameters || { type: "object", properties: {} }),
+      },
+    };
+  });
+}
 export const PLAN_BLOCKED_TOOLS = new Set(["run_command", "write_file", "edit_file"]);
 
 export async function runTool(name, args) {
