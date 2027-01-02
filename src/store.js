@@ -92,6 +92,8 @@ const ENV_KEYS = {
   cohere: ["COHERE_API_KEY"],
   aether: ["AETHERCOMPUTEE_API_KEY", "AETHER_API_KEY"],
   synap: ["SYNAP_API_KEY", "SYNAP402_API_KEY"],
+  vaaya: ["VAAYA_API_KEY"],
+  dlnew: ["DL_API_KEY", "DLNEW_API_KEY"],
   sandbase: ["SANDBASE_API_KEY"],
   cloudflare: ["FREECHAT_CLOUDFLARE_KEY", "CLOUDFLARE_API_TOKEN"],
   zai: ["ZAI_API_KEY", "Z_AI_API_KEY"],

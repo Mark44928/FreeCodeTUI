@@ -83,6 +83,41 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
+  vaaya: {
+    id: "vaaya",
+    name: "Vaaya",
+    base: "https://vaaya.ai/api/llm/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true,
+    keyUrl: "https://vaaya.ai/free-llm-api/key",
+    reasoningParams: false,
+    note: "Your Vaaya key · free daily tokens",
+    isFree: (m) => {
+      const id = String((m && m.id) || "");
+      if (/(embed|rerank|whisper|kokoro|tts|speech|transcribe|audio|image|video)/i.test(id)) return false;
+      const p = m && m.pricing;
+      return !!p && Number(p.prompt) === 0 && Number(p.completion) === 0 && (p.request === undefined || Number(p.request) === 0);
+    },
+    label: (m) => String(m.id || ""),
+  },
+
+  dlnew: {
+    id: "dlnew",
+    name: "dl.new",
+    base: "https://api.dl.new/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://dl.new/keys",
+    reasoningParams: false,
+    freeTierUrl: "https://api.dl.new/v1/plans",
+    note: "Your dl.new key · free weekly plan tokens",
+    isFree: (m) => !!m && m._freeTier === true,
+    label: (m) => String(m.id || ""),
+  },
+
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -379,7 +414,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "vaaya", "dlnew", "nvidia", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "sambanova", "blockrun", "zai", "custom"];
 
 // For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -405,6 +440,23 @@ export function freeTierModelIds(data) {
     for (const m of data.models) {
       const id = typeof m === "string" ? m : m && (m.id || m.name);
       if (typeof id === "string" && id.trim()) out.push(id.trim());
+    }
+  }
+  if (data.freePlan && typeof data.freePlan.model === "string") {
+    const freeName = data.freePlan.model.trim();
+    if (freeName) {
+      if (freeName.includes("/")) out.push(freeName);
+      const pools = [];
+      if (Array.isArray(data.plans)) {
+        for (const p of data.plans) if (p && Array.isArray(p.models)) pools.push(...p.models);
+      }
+      if (Array.isArray(data.models)) pools.push(...data.models);
+      for (const m of pools) {
+        if (!m) continue;
+        const id = String(m.id || m.model || "").trim();
+        const name = String(m.name || "").trim();
+        if (id && (name === freeName || id === freeName)) out.push(id);
+      }
     }
   }
   return [...new Set(out)];
